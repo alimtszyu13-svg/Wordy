@@ -51,12 +51,16 @@ if(EN){ const SKIP='script,style,textarea,.notranslate,[translate="no"]', ATTR=[
   const attrs=el=>{ for(const a of ATTR){ const v=el.getAttribute(a); if(v&&I18N_CY.test(v)){ const t=trS(v); if(t!==v) el.setAttribute(a,t); } } };
   const QT=/[«»]/, qt=x=>x.replace(/«/g,'“').replace(/»/g,'”');
   const walk=n=>{ if(n.nodeType===3){ const v=n.nodeValue; if(v&&(I18N_CY.test(v)||QT.test(v))){ const p=n.parentElement; if(p&&!p.closest(SKIP)){ let t=I18N_CY.test(v)?trS(v):v; if(QT.test(t)) t=qt(t); if(t!==v) n.nodeValue=t; } } return; }
-    if(n.nodeType!==1||n.matches(SKIP)||n.isContentEditable) return; attrs(n); for(let c=n.firstChild;c;c=c.nextSibling) walk(c); };
+    if(n.nodeType!==1||n.isContentEditable) return; if(n.matches(SKIP)){ if(n.tagName==='TEXTAREA'&&!n.closest('.notranslate,[translate="no"]')) attrs(n); return; } attrs(n); for(let c=n.firstChild;c;c=c.nextSibling) walk(c); };
   window.__i18nWalk=walk; window.__i18nTr=trS;
-  const go=()=>{ walk(document.body); new MutationObserver(ms=>{ for(const m of ms){ if(m.type==='characterData') walk(m.target); else if(m.type==='attributes'){ if(m.target.nodeType===1&&!m.target.closest(SKIP)) attrs(m.target); } else m.addedNodes.forEach(walk); } })
+  const go=()=>{ walk(document.body); new MutationObserver(ms=>{ for(const m of ms){ if(m.type==='characterData') walk(m.target); else if(m.type==='attributes'){ const el=m.target; if(el.nodeType===1&&!(el.parentElement&&el.parentElement.closest(SKIP))&&!el.matches('script,style,.notranslate,[translate="no"]')) attrs(el); } else m.addedNodes.forEach(walk); } })
     .observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTR}); };
   if(document.body) go(); else document.addEventListener('DOMContentLoaded',go);
   const c0=window.confirm.bind(window), a0=window.alert.bind(window); window.confirm=m=>c0(trS(m)); window.alert=m=>a0(trS(m)); }
+/* copy to clipboard: the async API first, the old textarea trick when it is missing or denied (http, iOS, embedded views) */
+function copyText(t){ const old=()=>{ try{ const x=document.createElement('textarea'); x.value=String(t); x.setAttribute('readonly',''); x.style.cssText='position:fixed;top:0;left:0;opacity:0;pointer-events:none'; document.body.appendChild(x); x.select(); const ok=document.execCommand('copy'); x.remove(); return ok; }catch(e){ return false; } };
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(String(t)).then(()=>true,()=>old()); }catch(e){}
+  return Promise.resolve(old()); }
 const setLang=l=>{ try{ localStorage.setItem('wordy.lang',l); }catch(e){} location.reload(); };
 
 /* in English mode the English definition takes the place of the Russian translation */
@@ -984,6 +988,7 @@ const svg=(d,s=22)=>html`<svg width=${s} height=${s} viewBox="0 0 24 24" fill="n
 const I={
   learn:()=>svg(html`<path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v12H8.5A3.5 3.5 0 0 1 5 16.5z"/><path d="M5 16.5A3.5 3.5 0 0 1 8.5 13H19"/>`),
   back:()=>svg(html`<path d="M15 5l-7 7 7 7"/>`,20),
+  send:()=>svg(html`<path d="M4 12 20 4l-6 16-3-7z"/><path d="M11 13 20 4"/>`,20),
   lock:()=>svg(html`<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>`,26),
   repeat:()=>svg(html`<path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/><path d="M4 20v-5h5"/>`),
   home:()=>svg(html`<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h12V10"/><path d="M10 19.5v-5h4v5"/>`),
@@ -1046,7 +1051,7 @@ function Learn({openGame,st,update,track,setTrack,sub,setSub,startUnit,openGramm
      return html`<button className=${'review-card enter'+(due.length?' has':'')} style=${{'--i':1}} id="review-btn" disabled=${!due.length} onClick=${startReview}>
        <span className="rv-ic">${I.repeat()}</span>
        <span className="rv-main"><b>${due.length?'Повторение на сегодня':seen?'На сегодня всё повторено':'Ежедневное повторение'}</b>
-         <small>${due.length?due.length+' '+plural(due.length,'слово ждёт','слова ждут','слов ждут')+' повторения':seen?(tm?'Завтра: '+tm+' '+plural(tm,'слово','слова','слов'):'Новые слова появятся после уроков'):'Пройди любую тему, и слова появятся здесь'}</small></span>
+         <small>${due.length?due.length+' '+plural(due.length,'слово ждёт','слова ждут','слов ждут')+' повторения':seen?(tm?'Завтра: '+tm+' '+plural(tm,'слово','слова','слов'):'Новые слова появятся после уроков'):'Слова появятся после прохождения любой темы'}</small></span>
        ${due.length?html`<span className="rv-count">${Math.min(due.length,12)}</span>`:seen?html`<span className="rv-done">✓</span>`:null}
      </button>`; })()}
    <${PracticeRow} openMock=${openMock}/>
@@ -2014,7 +2019,7 @@ function AskSheet({lv,lvl,ask,onClose,mk,defQ}){ const ai=useSample(); const [q,
   const ui=html`<div className="sheet-wrap ask-wrap" onClick=${onClose}><div className="sheet ask-sheet enter" role="dialog" aria-label="Спросить Ворди" onClick=${e=>e.stopPropagation()}>
     <div className="sheet-h"><b>Спроси Ворди</b><button className="icon-btn" id="ask-close" onClick=${()=>{ SFX('tap'); onClose(); }} aria-label="Закрыть">${I.close()}</button></div>
     ${ask.quote?html`<blockquote className="ask-q" lang="en">${String(ask.quote).slice(0,300)}</blockquote>`:null}
-    ${ask.exercise?html`<p className="muted ask-note">Задание ещё не проверено, поэтому Ворди объяснит правило и подскажет, но не скажет ответ.</p>`:null}
+    ${ask.exercise?html`<p className="muted ask-note">Задание ещё не проверено: Ворди объяснит правило, но не назовёт ответ.</p>`:null}
     ${ai===null?html`<p className="empty">${aiOffText()}</p>`
     :html`<div className="ask-row"><textarea id="ask-in" rows="2" value=${q} maxLength="500" placeholder="Твой вопрос: например, почему здесь has, а не have?" onChange=${e=>setQ(e.target.value)} onKeyDown=${e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); go(); } }}></textarea>
       <button className="btn" id="ask-go" disabled=${!q.trim()||busy||ai===undefined} onClick=${()=>go()}>${busy?'Думаю…':'Спросить'}</button></div>
@@ -2115,7 +2120,7 @@ function GrammarLesson({lv,idx,prevStars,update,onBack,onNext,saved,st}){
     for(let i=0;i<stars;i++) setTimeout(()=>SFX('star',i),380+i*200);
     if(stars===3){ setTimeout(()=>{ FX('rain',160); SFX('fanfare'); },1000); W('react','cheer'); W('say','Три звезды! Идеально!',0,true); }
     else if(stars>0){ setTimeout(()=>{ FX('confetti',document.querySelector('.result .stars'),70); SFX('fanfare'); },900); W('react','happy'); W('say','Уровень пройден! '+stars+' '+plural(stars,'звезда','звезды','звёзд')+'.',0,true); }
-    else { setTimeout(()=>SFX('fail'),400); W('react','encourage'); W('say','Не хватило совсем чуть-чуть. Перечитай базу и попробуй снова!',0,true); }
+    else { setTimeout(()=>SFX('fail'),400); W('react','encourage'); W('say','Почти получилось. Повтори теорию и попробуй снова.',0,true); }
     setTimeout(()=>FX('coinFly',document.getElementById('reward-coins'),5,()=>SFX('coin')),1500);
     if(stars>0&&!prevStars&&idx+1<GL.length) setTimeout(()=>SFX('unlock'),2300);
   };
@@ -2319,7 +2324,7 @@ function Wardrobe({st,update,preview,setPreview}){
      <div className="outfit" id="outfit">${worn.length?html`${worn.map(it=>html`<button key=${it.id} className="slot on" id=${'off-'+it.slot} onClick=${()=>takeOff(it.slot)} aria-label=${'Снять: '+it.name}>${it.name} <span aria-hidden="true">✕</span></button>`)}
          ${worn.length>1?html`<button className="slot" id="bare" onClick=${bare}>Снять всё</button>`:null}`:html`<span className="slot">Пока без наряда</span>`}</div>
    </section>
-   <p className="hint-line">Вещи из разных разделов надеваются вместе: шапка, очки, усы, щёчки, шарф, костюм и крылья — всё сразу.</p>
+   <p className="hint-line">Вещи из разных разделов можно носить одновременно.</p>
    <div className="sec-h"><h2>Готовые образы</h2></div>
    <div className="looks" role="list">${LOOKS.map(L=>{ const miss=L.items.filter(id=>!owned.includes(id)), cost=miss.reduce((a,id)=>a+WORDY_ITEMS.find(x=>x.id===id).price,0), on=L.items.every(id=>Object.values(eq).includes(id));
      return html`<div key=${L.id} className=${'look'+(on?' on':'')} role="listitem"><${LookArt} ids=${L.items}/><b>${L.name}</b>
@@ -2555,98 +2560,98 @@ TEXTS.push(
 TEXTS.forEach((t,ti)=>{ if(+t.id.slice(1)>30) t.q.forEach((q,qi)=>{ const k=(ti*3+qi*5+1)%q[1].length, c=q[1][q[2]]; q[1]=q[1].slice(k).concat(q[1].slice(0,k)); q[2]=q[1].indexOf(c); }); });
 /* reading library: science, interesting facts, literature (retellings + public-domain poems) */
 TEXTS.forEach(t=>{ if(!t.cat) t.cat='life'; });
-TEXTS.push(
-__WD[1034],
-__WD[1035],
-__WD[1036],
-__WD[1037],
-__WD[1038],
-__WD[1039],
-__WD[1040],
-__WD[1041],
-__WD[1042],
-__WD[1043],
-__WD[1044],
-__WD[1045],
-__WD[1046],
-__WD[1047],
-__WD[1048],
-__WD[1049],
-__WD[1050],
-__WD[1051],
-__WD[1052],
-__WD[1053],
-__WD[1054],
-__WD[1055],
-__WD[1056],
-__WD[1057],
-__WD[1058],
-__WD[1059],
-__WD[1060],
-__WD[1061],
-__WD[1062],
-__WD[1063],
-__WD[1064],
-__WD[1065],
-__WD[1066],
-__WD[1067],
-__WD[1068],
-__WD[1069],
-__WD[1070],
-__WD[1071],
-__WD[1072],
-__WD[1073],
-__WD[1074],
-__WD[1075],
-__WD[1076],
-__WD[1077],
-__WD[1078],
-__WD[1079],
-__WD[1080],
-__WD[1081],
-__WD[1082],
-__WD[1083],
-__WD[1084],
-__WD[1085],
-__WD[1086],
-__WD[1087],
-__WD[1088],
-__WD[1089],
-__WD[1090],
-__WD[1091],
-__WD[1092],
-__WD[1093],
-__WD[1094],
-__WD[1095],
-__WD[1096],
-__WD[1097],
-__WD[1098],
-__WD[1099],
-__WD[1100],
-__WD[1101],
-__WD[1102],
-__WD[1103],
-__WD[1104],
-__WD[1105],
-__WD[1106],
-__WD[1107],
-__WD[1108],
-__WD[1109],
-__WD[1110],
-__WD[1111],
-__WD[1112],
-__WD[1113],
-__WD[1114],
-__WD[1115],
-__WD[1116],
-__WD[1117],
-__WD[1118],
-__WD[1119],
-__WD[1120],
-__WD[1121],
-__WD[1122],
-__WD[1123]
-);
+TEXTS.push(/*LIB-BEGIN*/
+{"id":"sc01","cefr":"A2","cat":"sci","title":"The Water Cycle","ru":"Круговорот воды","about":"Научно-популярный лонгрид","lazy":1,"wc":751,"qn":6,"pn":8},
+{"id":"sc02","cefr":"A2","cat":"sci","title":"Why Bees Matter","ru":"Почему пчёлы важны","about":"Научно-популярный лонгрид","lazy":1,"wc":755,"qn":6,"pn":7},
+{"id":"sc03","cefr":"A2","cat":"sci","title":"Volcanoes","ru":"Вулканы","about":"Научно-популярный лонгрид","lazy":1,"wc":735,"qn":6,"pn":7},
+{"id":"sc04","cefr":"A2","cat":"sci","title":"Rainbows","ru":"Радуга","about":"Научно-популярный лонгрид","lazy":1,"wc":740,"qn":6,"pn":7},
+{"id":"sc05","cefr":"A2","cat":"sci","title":"How Plants Eat","ru":"Как питаются растения","about":"Научно-популярный лонгрид","lazy":1,"wc":719,"qn":6,"pn":7},
+{"id":"sc06","cefr":"B1","cat":"sci","title":"Why Is the Sky Blue?","ru":"Почему небо голубое","about":"Научно-популярный лонгрид","lazy":1,"wc":729,"qn":7,"pn":7},
+{"id":"sc07","cefr":"B1","cat":"sci","title":"How Vaccines Train the Body","ru":"Как вакцины тренируют организм","about":"Научно-популярный лонгрид","lazy":1,"wc":821,"qn":7,"pn":7},
+{"id":"sc08","cefr":"B1","cat":"sci","title":"The Moon and the Tides","ru":"Луна и приливы","about":"Научно-популярный лонгрид","lazy":1,"wc":939,"qn":7,"pn":7},
+{"id":"sc09","cefr":"B1","cat":"sci","title":"How Do Planes Fly?","ru":"Как летают самолёты","about":"Научно-популярный лонгрид","lazy":1,"wc":810,"qn":7,"pn":8},
+{"id":"sc10","cefr":"B1","cat":"sci","title":"The Speed of Light","ru":"Скорость света","about":"Научно-популярный лонгрид","lazy":1,"wc":911,"qn":7,"pn":7},
+{"id":"sc11","cefr":"B1","cat":"sci","title":"Our DNA","ru":"Наша ДНК","about":"Научно-популярный лонгрид","lazy":1,"wc":862,"qn":7,"pn":7},
+{"id":"sc12","cefr":"B1","cat":"sci","title":"Earthquakes and Moving Plates","ru":"Землетрясения и движение плит","about":"Научно-популярный лонгрид","lazy":1,"wc":1016,"qn":7,"pn":8},
+{"id":"sc13","cefr":"B1","cat":"sci","title":"The Greenhouse Effect and Our Climate","ru":"Парниковый эффект и климат","about":"Научно-популярный лонгрид","lazy":1,"wc":925,"qn":7,"pn":6},
+{"id":"sc14","cefr":"B1","cat":"sci","title":"Exploring Mars","ru":"Исследование Марса","about":"Научно-популярный лонгрид","lazy":1,"wc":1062,"qn":7,"pn":8},
+{"id":"sc15","cefr":"B2","cat":"sci","title":"Black Holes","ru":"Чёрные дыры","about":"Научно-популярный лонгрид","lazy":1,"wc":1263,"qn":7,"pn":8},
+{"id":"sc16","cefr":"B2","cat":"sci","title":"Why We Sleep","ru":"Зачем мы спим","about":"Научно-популярный лонгрид","lazy":1,"wc":995,"qn":7,"pn":8},
+{"id":"sc17","cefr":"B2","cat":"sci","title":"Antibiotics and Superbugs","ru":"Антибиотики и супербактерии","about":"Научно-популярный лонгрид","lazy":1,"wc":960,"qn":7,"pn":8},
+{"id":"sc18","cefr":"B2","cat":"sci","title":"The Bacteria Inside You","ru":"Бактерии внутри нас","about":"Научно-популярный лонгрид","lazy":1,"wc":954,"qn":7,"pn":7},
+{"id":"sc19","cefr":"B2","cat":"sci","title":"How Batteries Store Energy","ru":"Как батарейки хранят энергию","about":"Научно-популярный лонгрид","lazy":1,"wc":925,"qn":7,"pn":7},
+{"id":"sc20","cefr":"B2","cat":"sci","title":"How Machines Learn","ru":"Как учатся машины","about":"Научно-популярный лонгрид","lazy":1,"wc":924,"qn":7,"pn":7},
+{"id":"sc21","cefr":"B2","cat":"sci","title":"Darwin's Finches and Evolution","ru":"Вьюрки Дарвина и эволюция","about":"Научно-популярный лонгрид","lazy":1,"wc":950,"qn":7,"pn":7},
+{"id":"sc22","cefr":"B2","cat":"sci","title":"The Story of the Universe","ru":"История Вселенной","about":"Научно-популярный лонгрид","lazy":1,"wc":1017,"qn":7,"pn":7},
+{"id":"sc23","cefr":"C1","cat":"sci","title":"The Immune System: An Army With a Memory","ru":"Иммунитет: армия с памятью","about":"Научно-популярный лонгрид","lazy":1,"wc":1085,"qn":7,"pn":8},
+{"id":"sc24","cefr":"C1","cat":"sci","title":"Quantum Computers","ru":"Квантовые компьютеры","about":"Научно-популярный лонгрид","lazy":1,"wc":1043,"qn":7,"pn":8},
+{"id":"sc25","cefr":"C1","cat":"sci","title":"Editing Genes with CRISPR","ru":"Редактирование генов: CRISPR","about":"Научно-популярный лонгрид","lazy":1,"wc":1031,"qn":7,"pn":7},
+{"id":"fa01","cefr":"A2","cat":"facts","title":"The Amazing Octopus","ru":"Удивительный осьминог","about":"Интересные факты · лонгрид","lazy":1,"wc":1055,"qn":9,"pn":9},
+{"id":"fa02","cefr":"A2","cat":"facts","title":"Honey That Never Goes Bad","ru":"Мёд, который не портится","about":"Интересные факты · лонгрид","lazy":1,"wc":760,"qn":6,"pn":6},
+{"id":"fa03","cefr":"A2","cat":"facts","title":"Is a Banana a Berry?","ru":"Банан — это ягода?","about":"Интересные факты · лонгрид","lazy":1,"wc":684,"qn":6,"pn":7},
+{"id":"fa04","cefr":"A2","cat":"facts","title":"Butterflies Taste With Their Feet","ru":"Бабочки пробуют лапками","about":"Интересные факты · лонгрид","lazy":1,"wc":741,"qn":6,"pn":6},
+{"id":"fa05","cefr":"A2","cat":"facts","title":"Penguins and Pebbles","ru":"Пингвины и камушки","about":"Интересные факты · лонгрид","lazy":1,"wc":673,"qn":6,"pn":6},
+{"id":"fa06","cefr":"A2","cat":"facts","title":"The Secret Life of Bones","ru":"Тайная жизнь костей","about":"Интересные факты · лонгрид","lazy":1,"wc":680,"qn":6,"pn":6},
+{"id":"fa07","cefr":"A2","cat":"facts","title":"Sharks: Older Than Trees","ru":"Акулы старше деревьев","about":"Интересные факты · лонгрид","lazy":1,"wc":706,"qn":7,"pn":6},
+{"id":"fa08","cefr":"B1","cat":"facts","title":"Venus: A Day Longer Than a Year","ru":"Венера: день длиннее года","about":"Интересные факты · лонгрид","lazy":1,"wc":704,"qn":7,"pn":6},
+{"id":"fa09","cefr":"B1","cat":"facts","title":"Time Is Stranger Than You Think","ru":"Время странное, чем кажется","about":"Интересные факты · лонгрид","lazy":1,"wc":668,"qn":6,"pn":6},
+{"id":"fa10","cefr":"B1","cat":"facts","title":"The Eiffel Tower: Surprising Facts","ru":"Эйфелева башня: удивительные факты","about":"Интересные факты · лонгрид","lazy":1,"wc":751,"qn":7,"pn":7},
+{"id":"fa11","cefr":"B1","cat":"facts","title":"Clever Crows","ru":"Умные вороны","about":"Интересные факты · лонгрид","lazy":1,"wc":767,"qn":7,"pn":7},
+{"id":"fa12","cefr":"B1","cat":"facts","title":"The Secret World of Trees","ru":"Тайный мир деревьев","about":"Интересные факты · лонгрид","lazy":1,"wc":697,"qn":6,"pn":6},
+{"id":"fa13","cefr":"B1","cat":"facts","title":"The Wonderful Wombat","ru":"Удивительный вомбат","about":"Интересные факты · лонгрид","lazy":1,"wc":723,"qn":6,"pn":6},
+{"id":"fa14","cefr":"B1","cat":"facts","title":"Lightning: Hotter Than the Sun","ru":"Молния горячее Солнца","about":"Интересные факты · лонгрид","lazy":1,"wc":780,"qn":7,"pn":6},
+{"id":"fa15","cefr":"B1","cat":"facts","title":"Kyrgyzstan: Land of Mountains","ru":"Кыргызстан — страна гор","about":"Интересные факты · лонгрид","lazy":1,"wc":1354,"qn":10,"pn":10},
+{"id":"fa16","cefr":"B1","cat":"facts","title":"The Goldfish Memory Myth","ru":"Миф о памяти золотой рыбки","about":"Интересные факты · лонгрид","lazy":1,"wc":663,"qn":6,"pn":6},
+{"id":"fa17","cefr":"B1","cat":"facts","title":"Elephants: Little Sleep, Long Memory","ru":"Слоны: мало сна, долгая память","about":"Интересные факты · лонгрид","lazy":1,"wc":690,"qn":6,"pn":6},
+{"id":"fa18","cefr":"B2","cat":"facts","title":"The World's Oldest Things","ru":"Самое древнее в мире","about":"Интересные факты · лонгрид","lazy":1,"wc":804,"qn":7,"pn":6},
+{"id":"fa19","cefr":"B2","cat":"facts","title":"The Great Wall of China","ru":"Великая Китайская стена","about":"Интересные факты · лонгрид","lazy":1,"wc":813,"qn":7,"pn":7},
+{"id":"fa20","cefr":"B2","cat":"facts","title":"Tardigrades: The Toughest Animals","ru":"Тихоходки — самые выносливые животные","about":"Интересные факты · лонгрид","lazy":1,"wc":728,"qn":7,"pn":6},
+{"id":"fa21","cefr":"B2","cat":"facts","title":"The Strangest Wars in History","ru":"Самые странные войны в истории","about":"Интересные факты · лонгрид","lazy":1,"wc":804,"qn":7,"pn":6},
+{"id":"fa22","cefr":"B2","cat":"facts","title":"Seven Thousand Languages","ru":"Семь тысяч языков","about":"Интересные факты · лонгрид","lazy":1,"wc":831,"qn":7,"pn":7},
+{"id":"fa23","cefr":"B2","cat":"facts","title":"The Strange Science of Water","ru":"Странная наука о воде","about":"Интересные факты · лонгрид","lazy":1,"wc":875,"qn":7,"pn":5},
+{"id":"fa24","cefr":"C1","cat":"facts","title":"The Power of the Placebo","ru":"Сила плацебо","about":"Интересные факты · лонгрид","lazy":1,"wc":854,"qn":7,"pn":8},
+{"id":"fa25","cefr":"C1","cat":"facts","title":"Dunbar's Number","ru":"Число Данбара","about":"Интересные факты · лонгрид","lazy":1,"wc":850,"qn":7,"pn":6},
+{"id":"li01","cefr":"A2","cat":"lit","title":"Little Red Riding Hood","ru":"Красная Шапочка","about":"Шарль Перро и братья Гримм · сказка в пересказе","lazy":1,"wc":1206,"qn":6,"pn":7},
+{"id":"li02","cefr":"A2","cat":"lit","title":"The Three Little Pigs","ru":"Три поросёнка","about":"Английская народная сказка · пересказ","lazy":1,"wc":1045,"qn":6,"pn":9},
+{"id":"li03","cefr":"A2","cat":"lit","title":"Cinderella","ru":"Золушка","about":"Шарль Перро, 1697 · сказка в пересказе","lazy":1,"wc":1238,"qn":6,"pn":7},
+{"id":"li04","cefr":"A2","cat":"lit","title":"The Tortoise and the Hare","ru":"Черепаха и заяц и другие басни Эзопа","about":"Эзоп · басни в пересказе","lazy":1,"wc":928,"qn":6,"pn":5},
+{"id":"li05","cefr":"A2","cat":"lit","title":"The Fox and the Grapes","ru":"Лиса и виноград и другие басни о лисе","about":"Эзоп · басни в пересказе","lazy":1,"wc":774,"qn":6,"pn":5},
+{"id":"li06","cefr":"A2","cat":"lit","title":"The Boy Who Cried Wolf","ru":"Мальчик, который кричал «Волк!», и другие басни","about":"Эзоп · басни о честности в пересказе","lazy":1,"wc":705,"qn":6,"pn":5},
+{"id":"li07","cefr":"B1","cat":"lit","title":"Hansel and Gretel","ru":"Гензель и Гретель","about":"Братья Гримм, 1812 · сказка в пересказе","lazy":1,"wc":1726,"qn":6,"pn":9},
+{"id":"li08","cefr":"B1","cat":"lit","title":"Snow White","ru":"Белоснежка","about":"Братья Гримм, 1812 · сказка в пересказе","lazy":1,"wc":2195,"qn":7,"pn":11},
+{"id":"li09","cefr":"B1","cat":"lit","title":"The Ugly Duckling","ru":"Гадкий утёнок","about":"Ганс Христиан Андерсен, 1843 · сказка в пересказе","lazy":1,"wc":1784,"qn":7,"pn":9},
+{"id":"li10","cefr":"B1","cat":"lit","title":"The Emperor's New Clothes","ru":"Новое платье короля","about":"Ганс Христиан Андерсен, 1837 · сказка в пересказе","lazy":1,"wc":1544,"qn":7,"pn":8},
+{"id":"li11","cefr":"B1","cat":"lit","title":"Rumpelstiltskin","ru":"Румпельштильцхен","about":"Братья Гримм, 1812 · сказка в пересказе","lazy":1,"wc":1126,"qn":6,"pn":8},
+{"id":"li12","cefr":"B1","cat":"lit","title":"Jack and the Beanstalk","ru":"Джек и бобовый стебель","about":"Английская народная сказка · пересказ","lazy":1,"wc":1549,"qn":6,"pn":9},
+{"id":"li13","cefr":"B1","cat":"lit","title":"The Little Match Girl","ru":"Девочка со спичками","about":"Ганс Христиан Андерсен, 1845 · сказка в пересказе","lazy":1,"wc":1089,"qn":6,"pn":8},
+{"id":"li14","cefr":"B1","cat":"lit","title":"Aladdin and the Magic Lamp","ru":"Аладдин и волшебная лампа","about":"«Тысяча и одна ночь» · сказка в пересказе","lazy":1,"wc":1456,"qn":7,"pn":8},
+{"id":"li15","cefr":"B1","cat":"lit","title":"Manas the Hero","ru":"Манас","about":"Кыргызский эпос «Манас» · краткий пересказ основных сюжетов","lazy":1,"wc":1269,"qn":7,"pn":10},
+{"id":"li16","cefr":"B1","cat":"lit","title":"Romeo and Juliet","ru":"Ромео и Джульетта","about":"Уильям Шекспир, 1597 · трагедия в пересказе","lazy":1,"wc":1325,"qn":7,"pn":7},
+{"id":"li17","cefr":"B2","cat":"lit","title":"Hamlet","ru":"Гамлет","about":"Уильям Шекспир, около 1600 · трагедия в пересказе","lazy":1,"wc":1584,"qn":7,"pn":9},
+{"id":"li18","cefr":"B2","cat":"lit","title":"Macbeth","ru":"Макбет","about":"Уильям Шекспир, около 1606 · трагедия в пересказе","lazy":1,"wc":1491,"qn":7,"pn":9},
+{"id":"li19","cefr":"B1","cat":"lit","title":"A Christmas Carol","ru":"Рождественская песнь","about":"Чарльз Диккенс, 1843 · повесть в пересказе","lazy":1,"wc":2771,"qn":7,"pn":11},
+{"id":"li20","cefr":"B1","cat":"lit","title":"Oliver Twist","ru":"Оливер Твист","about":"Чарльз Диккенс, 1838 · роман в сокращённом пересказе","lazy":1,"wc":1892,"qn":8,"pn":11},
+{"id":"li21","cefr":"B1","cat":"lit","title":"Alice's Adventures in Wonderland","ru":"Алиса в Стране чудес","about":"Льюис Кэрролл, 1865 · сокращённый пересказ","lazy":1,"wc":1970,"qn":8,"pn":9},
+{"id":"li22","cefr":"B2","cat":"lit","title":"Sherlock Holmes and the Red-Headed League","ru":"Шерлок Холмс: Союз рыжих","about":"Артур Конан Дойл, 1887 и 1891 · пересказ","lazy":1,"wc":2071,"qn":8,"pn":10},
+{"id":"li23","cefr":"B2","cat":"lit","title":"Frankenstein","ru":"Франкенштейн","about":"Мэри Шелли, 1818 · роман в сокращённом пересказе","lazy":1,"wc":1786,"qn":8,"pn":11},
+{"id":"li24","cefr":"B2","cat":"lit","title":"Dr Jekyll and Mr Hyde","ru":"Доктор Джекил и мистер Хайд","about":"Роберт Льюис Стивенсон, 1886 · повесть в пересказе","lazy":1,"wc":1999,"qn":8,"pn":9},
+{"id":"li25","cefr":"B1","cat":"lit","title":"The Adventures of Tom Sawyer","ru":"Приключения Тома Сойера","about":"Марк Твен, 1876 · главы в пересказе","lazy":1,"wc":1612,"qn":8,"pn":9},
+{"id":"li26","cefr":"B1","cat":"lit","title":"Robinson Crusoe","ru":"Робинзон Крузо","about":"Даниэль Дефо, 1719 · роман в сокращённом пересказе","lazy":1,"wc":1884,"qn":8,"pn":10},
+{"id":"li27","cefr":"B1","cat":"lit","title":"Gulliver's Travels","ru":"Путешествия Гулливера","about":"Джонатан Свифт, 1726 · первые две части в пересказе","lazy":1,"wc":1817,"qn":8,"pn":11},
+{"id":"li28","cefr":"B2","cat":"lit","title":"Pride and Prejudice","ru":"Гордость и предубеждение","about":"Джейн Остин, 1813 · роман в сокращённом пересказе","lazy":1,"wc":2072,"qn":8,"pn":12},
+{"id":"li29","cefr":"B1","cat":"lit","title":"Mowgli","ru":"Маугли","about":"Редьярд Киплинг, «Книга джунглей», 1894 · рассказы о Маугли в пересказе","lazy":1,"wc":2037,"qn":8,"pn":10},
+{"id":"li30","cefr":"B2","cat":"lit","title":"The Picture of Dorian Gray","ru":"Портрет Дориана Грея","about":"Оскар Уайльд, 1890 · роман в сокращённом пересказе","lazy":1,"wc":1809,"qn":8,"pn":9},
+{"id":"li31","cefr":"B1","cat":"lit","title":"Don Quixote","ru":"Дон Кихот","about":"Мигель де Сервантес, 1605 и 1615 · главные приключения в пересказе","lazy":1,"wc":1845,"qn":8,"pn":11},
+{"id":"li32","cefr":"B2","cat":"lit","title":"The Call of the Wild","ru":"Зов предков","about":"Джек Лондон, 1903 · роман в сокращённом пересказе","lazy":1,"wc":1953,"qn":8,"pn":9},
+{"id":"li33","cefr":"B1","cat":"lit","title":"The Happy Prince","ru":"Счастливый принц","about":"Оскар Уайльд, 1888 · сказка в пересказе","lazy":1,"wc":2260,"qn":7,"pn":10},
+{"id":"li34","cefr":"C1","cat":"lit","title":"Sonnet 18","ru":"Сонет 18 · «Сравню ли с летним днём…»","about":"Уильям Шекспир, 1609 · оригинальный текст","poem":true,"lazy":1,"wc":114,"qn":3,"pn":1},
+{"id":"li35","cefr":"B2","cat":"lit","title":"The Road Not Taken","ru":"Неизбранная дорога","about":"Роберт Фрост, 1916 · оригинальный текст","poem":true,"lazy":1,"wc":144,"qn":3,"pn":1},
+{"id":"li36","cefr":"B2","cat":"lit","title":"I Wandered Lonely as a Cloud","ru":"Нарциссы","about":"Уильям Вордсворт, 1815 · оригинальный текст","poem":true,"lazy":1,"wc":151,"qn":3,"pn":1},
+{"id":"li37","cefr":"C1","cat":"lit","title":"The Tyger","ru":"Тигр","about":"Уильям Блейк, 1794 · оригинальный текст (старая орфография)","poem":true,"lazy":1,"wc":143,"qn":3,"pn":1},
+{"id":"li38","cefr":"B2","cat":"lit","title":"\"Hope\" is the thing with feathers","ru":"Надежда — это птица","about":"Эмили Дикинсон, около 1861 · оригинальный текст","poem":true,"lazy":1,"wc":84,"qn":3,"pn":1},
+{"id":"li39","cefr":"B2","cat":"lit","title":"If—","ru":"Если…","about":"Редьярд Киплинг, 1910 · оригинальный текст","poem":true,"lazy":1,"wc":283,"qn":3,"pn":1},
+{"id":"li40","cefr":"B1","cat":"lit","title":"The Owl and the Pussy-cat","ru":"Сова и Кошечка","about":"Эдвард Лир, 1871 · оригинальный текст (стихи-нонсенс)","poem":true,"lazy":1,"wc":221,"qn":3,"pn":1}
+/*LIB-END*/);
 
 /* ---------- word lookup for reading ---------- */
 const LOOK=(()=>{ const m=new Map(); ALL.forEach(w=>{ const k=w.en.toLowerCase(); if(!m.has(k)) m.set(k,w); }); return m; })();
@@ -2678,7 +2683,16 @@ function tokenize(text,minLvl){
   }
   return out;
 }
-const textWords=x=>x.p.join(' ').split(/\s+/).length;
+const textWords=x=>x.p?x.p.join(' ').split(/\s+/).length:(x.wc||0);
+/* the long reads live in js/wordy-library.js (build.py moves them out of the code, the list keeps only titles):
+   loaded when one is opened, or quietly in the background once the app has settled */
+let _libP=null;
+function loadLib(){ if(!TEXTS.some(t=>t.lazy)) return Promise.resolve(true); if(_libP) return _libP;
+  _libP=new Promise(res=>{ const sc=document.createElement('script'); sc.src=window.WORDY_LIB||'/js/wordy-library.js'; sc.async=true;
+    sc.onload=()=>{ const by=new Map((window.__LIB||[]).map(o=>[o.id,o])); TEXTS.forEach(t=>{ const o=by.get(t.id); if(t.lazy&&o){ Object.assign(t,o); delete t.lazy; } }); _pg.clear(); res(!TEXTS.some(t=>t.lazy)); };
+    sc.onerror=()=>{ _libP=null; try{ sc.remove(); }catch(e){} res(false); }; document.head.appendChild(sc); });
+  return _libP; }
+setTimeout(()=>{ const c=navigator.connection; if(c&&(c.saveData||/2g/.test(c.effectiveType||''))) return; (window.requestIdleCallback||(f=>setTimeout(f,1)))(()=>loadLib(),{timeout:4000}); },9000);
 function speakText(t,rate,onend){
   try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.rate=rate||.9;
     if(onend) u.onend=onend; speechSynthesis.speak(u); W('talk',Math.min(30,t.length/14/(rate||.9))); }catch(e){} }
@@ -2687,8 +2701,8 @@ function stopSpeak(){ try{ speechSynthesis.cancel(); W('talk',0); }catch(e){} }
 /* ---------- word card 2.0 ----------
    WREL: synonyms, antonyms and word family inside the course, from Open English WordNet (CC BY 4.0, based on Princeton WordNet),
    filtered by meaning and checked by hand. WFF: false friends for Russian speakers. The rest comes from the AI on request. */
-const WREL=__WD[1124];
-const WFF=__WD[1125];
+const WREL=__WD[1034];
+const WFF=__WD[1035];
 let _wbyEn=null; const wordByEn=en=>{ if(!_wbyEn){ _wbyEn=new Map(); ALL.forEach(w=>{ const k=w.en.toLowerCase(); if(!_wbyEn.has(k)) _wbyEn.set(k,w); }); } return _wbyEn.get(String(en).toLowerCase()); };
 const wordRel=w=>{ const r=WREL[w.en]||[[],[],[]]; return {syn:r[0],ant:r[1],fam:r[2],ff:WFF[w.en]||null}; };
 const wxPrompt=w=>'Help a Russian-speaking learner remember the English word "'+w.en+'" in this meaning: '+w.ru+(w.def?' ("'+w.def+'")':'')+'. Level '+(w.cefr||'B1')+'.'
@@ -2746,8 +2760,8 @@ function ReadList({st,openText}){
     <div className="glist">${list.map((x,k)=>{ const lk=!isInt(st)&&lvlIdx(x.cefr)>L, r=(st.reads||{})[x.id];
       return html`<button key=${x.id} className=${'grow read-row enter'+(r!=null?' done':'')} style=${{'--i':Math.min(k,14)}} id=${'text-'+x.id} disabled=${lk} onClick=${()=>openText(x.id)}>
         <span className="grow-n">${lk?I.lock():I.learn()}</span>
-        <span className="grow-main"><b>${x.title}</b><small>${x.ru} · ${x.poem?'стихи':isLong(x)?textPages(x).length+' стр. · ~'+readMins(x)+' мин':textWords(x)+' слов'}${(st.rbook||{})[x.id]>0&&r==null?' · закладка: стр. '+((st.rbook||{})[x.id]+1):''}</small>${x.about?html`<small className="read-about">${x.about.split(' · ')[0]}</small>`:null}</span>
-        <span className="read-side"><span className="cefr-chip">${x.cefr}</span>${lk?html`<small className="muted">с уровня ${x.cefr}</small>`:r!=null?html`<small className="ok-txt">${r}/${x.q.length}</small>`:null}</span></button>`; })}</div>`;
+        <span className="grow-main"><b>${x.title}</b><small>${x.ru} · ${x.poem?'стихи':isLong(x)?(x.lazy?x.pn:textPages(x).length)+' стр. · ~'+readMins(x)+' мин':textWords(x)+' слов'}${(st.rbook||{})[x.id]>0&&r==null?' · закладка: стр. '+((st.rbook||{})[x.id]+1):''}</small>${x.about?html`<small className="read-about">${x.about.split(' · ')[0]}</small>`:null}</span>
+        <span className="read-side"><span className="cefr-chip">${x.cefr}</span>${lk?html`<small className="muted">с уровня ${x.cefr}</small>`:r!=null?html`<small className="ok-txt">${r}/${x.q?x.q.length:x.qn}</small>`:null}</span></button>`; })}</div>`;
 }
 
 /* long texts are split into pages (~280 words); a paragraph starting with "## " opens a new chapter */
@@ -2785,7 +2799,7 @@ function Reader({x,st,update,onExit}){
   const finish=a=>{ const sc=x.q.filter((q,i)=>a[i]===q[2]).length, all=sc===x.q.length, first=(st.reads||{})[x.id]==null, bonus=long&&first?pages.length*3:0, coins=sc*3+(all?10:0)+bonus;
     update(s=>({coins:s.coins+coins,xp:s.xp+sc*8+(long&&first?pages.length*10:0),reads:{...(s.reads||{}),[x.id]:Math.max((s.reads||{})[x.id]||0,sc)}}));
     setDone({sc,coins,bonus}); if(all){ SFX('fanfare'); FX('confetti',document.getElementById('read-result'),60); W('react','cheer'); W('say',long?'Ты прочитал целую книгу! Браво!':'Отлично прочитано!',0,true); }
-    else { W('react','encourage'); W('say','Хорошо! Перечитай текст и попробуй ещё.',0,true); } };
+    else { W('react','encourage'); W('say','Перечитай текст и попробуй ещё раз.',0,true); } };
   return html`<section>
     <div className="sess-top"><button className="icon-btn" id="read-close" onClick=${()=>{ SFX('tap'); stopSpeak(); onExit(); }} aria-label="Закрыть">${I.close()}</button>
       <div className="gm-h"><b>${x.title}</b><span className="muted">${x.ru} · ${x.cefr}</span></div></div>
@@ -2891,7 +2905,7 @@ function Listening({st,update,onExit}){
   const play=r=>{ if(!it) return; speakText(it.w.ex,r||.9); };
   useEffect(()=>{ if(!it||fin) return; const t=setTimeout(()=>{ play(.9); try{ inRef.current&&inRef.current.focus({preventScroll:true}); }catch(e){} },500); return ()=>clearTimeout(t); },[i]);
   useEffect(()=>()=>stopSpeak(),[]);
-  if(!items.length) return html`<section><p className="empty">Пока нет предложений для аудирования на этом уровне.</p><button className="btn" onClick=${onExit}>Назад</button></section>`;
+  if(!items.length) return html`<section><p className="empty">Для этого уровня пока нет заданий на аудирование.</p><button className="btn" onClick=${onExit}>Назад</button></section>`;
   const check=()=>{ if(chk||!val.trim()) return; const ok=normAns(val)===normAns(it.form)||normAns(val)===normAns(it.w.en); setChk({ok}); setRes(r=>[...r,ok]);
     if(ok){ SFX('correct'); FX('sparkle',inRef.current); W('react','correct'); } else { SFX('wrong'); W('react','wrong'); }
     update(s=>s.boxes[it.w.id]==null?{}:memGrade(s,it.w.id,ok?3:1)); };
@@ -3065,7 +3079,7 @@ function Session({track,unit,update,onExit,active,mode,st}){
       </div></section>`;
   }
   const total=baseN;
-  const msg=mode==='review'?(score===total?'Идеально! Эти слова вернутся нескоро.':'Слова с ошибками вернутся завтра, а остальные — позже. Так они и закрепляются.'):score===total?'Идеально! Все слова твои.':score>=total*.6?'Отличный результат. Сложные слова вернутся на повторение.':'Это только начало. Пройди тему ещё раз, и всё получится.';
+  const msg=mode==='review'?(score===total?'Идеально! Эти слова вернутся нескоро.':'Слова с ошибками вернутся завтра, а остальные — позже. Так они и закрепляются.'):score===total?'Идеально! Все слова твои.':score>=total*.6?'Отличный результат. Сложные слова вернутся на повторение.':'Повтори тему и пройди её ещё раз.';
   return html`<section>
     ${top('Итоги',quiz.map((_,i)=>results[i]?'good':'bad'))}
     <div className="result enter" data-perch="card">
@@ -3093,7 +3107,7 @@ function MemoryPanel({st}){
         <span><i className="mem-m"></i><b>${mid}</b> закрепляются<small>от 4 дней до 3 недель</small></span>
         <span><i className="mem-w"></i><b>${weak}</b> свежие<small>легко забыть, повторяем часто</small></span></div>
       <div className="mem-fc" role="img" aria-label=${'Повторений на неделю: '+fc.join(', ')}>${fc.map((v,k)=>html`<div key=${k}><b>${v||''}</b><span style=${{height:(v/mx*44+2)+'px'}}></span><small>${lab(k)}</small></div>`)}</div>
-      <details className="mem-how"><summary>Как это работает</summary><p className="mem-note">Ворди показывает слово как раз тогда, когда ты начинаешь его забывать. Чем лучше ты помнишь слово, тем реже оно возвращается и тем сложнее задание: сначала выбор ответа, потом ввод с клавиатуры, потом на слух и в предложении.</p></details>
+      <details className="mem-how"><summary>Как это работает</summary><p className="mem-note">Слово возвращается, когда ты начинаешь его забывать. Чем лучше оно запомнено, тем реже повторы и сложнее задания: выбор ответа → ввод → на слух и в предложении.</p></details>
     </div>`;
 }
 function Progress({st,practice,update,startMy,startHard}){
@@ -3218,7 +3232,7 @@ function StudentLink({st,update}){ const cloud=useCloud(); const [code,setCode]=
   const live=cloud.state==='on'&&cloud.uid&&!cloud.owner&&!cloud.writeOff;
   const mk=()=>{ SFX('pop'); setCopied(false); setCode(makeCode('R1',studentReport(st))); };
   const copy=()=>{ const t=code; const done=()=>{ setCopied(true); SFX('correct'); W('react','happy'); };
-    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,()=>{}); };
+    copyText(t).then(ok=>{ if(ok) done(); }); };
   const share=()=>{ if(navigator.share) navigator.share({text:'Мой отчёт Wordy:\n'+code}).catch(()=>{}); };
   const addHw=()=>{ const o=readCode(paste,'H1'); if(!o||!Array.isArray(o.hw)){ SFX('wrong'); setMsg('Это не похоже на код задания. Скопируй его целиком.'); return; }
     update(s=>{ const have={}; (s.hw||[]).forEach(h=>have[h.id]=1); return {hw:[...(s.hw||[]),...o.hw.filter(h=>h&&h.id&&!have[h.id]).map(h=>({...h,src:'code'}))]}; });
@@ -3228,7 +3242,7 @@ function StudentLink({st,update}){ const cloud=useCloud(); const [code,setCode]=
       <input className="set-in" id="st-name" value=${st.sname||''} maxLength="40" placeholder="Имя и фамилия" onChange=${e=>{ const v=e.target.value; update(()=>({sname:v})); }} aria-label="Имя для учителя"/></div>
     ${EN?null:html`<div className="set-row wrap"><div><strong>Как Ворди к тебе обращается</strong><p>Чтобы по-русски он говорил «ты сделал» или «ты сделала»</p></div>
       <div className="set-chips">${[['m','В мужском роде'],['f','В женском роде']].map(([g,l])=>html`<button key=${g} className="chip" id=${'st-g-'+g} aria-pressed=${st.gender===g} onClick=${()=>{ SFX('tap'); update(()=>({gender:st.gender===g?null:g})); }}>${l}</button>`)}</div></div>`}
-    <div className="set-row wrap"><div><strong>Ворди помнит разговоры</strong><p>${st.wmem&&((st.wmem.facts||[]).length||(st.wmem.recent||[]).length)?'Он помнит '+(st.wmem.facts||[]).length+' '+plural((st.wmem.facts||[]).length,'факт','факта','фактов')+' о тебе и конец последнего разговора. Это хранится вместе с твоим прогрессом.':'Пока ничего: после разговоров в звонке, чате или «Спросить Ворди» он запомнит главное о тебе.'}</p></div>
+    <div className="set-row wrap"><div><strong>Ворди помнит разговоры</strong><p>${st.wmem&&((st.wmem.facts||[]).length||(st.wmem.recent||[]).length)?'Он помнит '+(st.wmem.facts||[]).length+' '+plural((st.wmem.facts||[]).length,'факт','факта','фактов')+' о тебе и конец последнего разговора. Это хранится вместе с твоим прогрессом.':'Пока пусто. После разговоров в звонке, чате или «Спросить Ворди» здесь появятся главные факты о тебе.'}</p></div>
       ${st.wmem&&((st.wmem.facts||[]).length||(st.wmem.recent||[]).length)?html`<button className="btn small ghost" id="st-forget" onClick=${()=>{ SFX('tap'); update(()=>({wmem:null})); W('say','Хорошо, начнём знакомство заново!'); }}>Забыть разговоры</button>`:null}</div>
     <div className="set-row wrap"><div><strong>Связь с учителем</strong><p>${live?'Подключено: учитель видит твой прогресс автоматически.':'Отправь учителю код с прогрессом — в Telegram, WhatsApp или любом мессенджере.'}</p></div>
       ${live?html`<span className="ok-chip">● онлайн</span>`:null}
@@ -3305,7 +3319,7 @@ function TeacherCabinet({st,update,onClose}){ const cloud=useCloud(); const [liv
   const myHw=[...(cloud.owner?cloud.hw:[]),...(st.tHw||[])].filter((h,i,a)=>a.findIndex(x=>x.id===h.id)===i).sort((a,b)=>(b.ts||0)-(a.ts||0));
   const addReport=()=>{ const E=readCode(paste,'E1'); if(E&&E.sid&&E.essay){ update(s=>{ const cur=(s.tStudents||{})[E.sid]||{sid:E.sid,name:E.name,at:0}; const es=[E.essay,...(cur.essays||[]).filter(x=>x.id!==E.essay.id)].slice(0,20);
       return {tStudents:{...(s.tStudents||{}),[E.sid]:{...cur,name:cur.name||E.name,essays:es}}}; }); setPaste(''); setMsg('Эссе ученика '+(E.name||'')+' добавлено в его карточку.'); SFX('correct'); return; }
-    const r0=readCode(paste,'R1'); const r=r0&&{...r0,essays:((st.tStudents||{})[r0.sid]||{}).essays||r0.essays}; if(!r||!r.sid){ SFX('wrong'); setMsg('Не получилось прочитать код. Попроси ученика скопировать его целиком.'); return; }
+    const r0=readCode(paste,'R1'); const r=r0&&{...r0,essays:((st.tStudents||{})[r0.sid]||{}).essays||r0.essays}; if(!r||!r.sid){ SFX('wrong'); setMsg('Код не распознан. Попроси ученика скопировать его целиком.'); return; }
     update(s=>({tStudents:{...(s.tStudents||{}),[r.sid]:r}})); setPaste(''); setMsg('Отчёт ученика '+(r.name||'без имени')+' добавлен.'); SFX('correct'); W('react','happy'); };
   const createHw=async()=>{ if(busy) return; setBusy(true); SFX('pop');
     const base={id:newId(),kind:f.kind,due:f.due||null,note:f.note.trim().slice(0,200),from:dayKey(),ts:Date.now()};
@@ -3320,7 +3334,7 @@ function TeacherCabinet({st,update,onClose}){ const cloud=useCloud(); const [liv
     <div className="sess-top"><button className="btn small ghost" id="tc-close" onClick=${onClose}>‹ Назад</button><div className="gm-h"><b>Кабинет учителя</b><span className="muted">${students.length} учеников</span></div></div>
     <p className="muted tc-note">${cloud.state==='on'&&cloud.owner?'Ученики, которым ты открыл приложение по e-mail как редакторам, появляются здесь сами. Остальные присылают код отчёта.':'Ученики присылают код отчёта из раздела «Настройки → Мой учитель». Вставь его ниже.'}</p>
     <div className="sec-h"><h2>Ученики</h2></div>
-    ${students.length?students.map(r=>html`<${StudentCard} key=${r.sid||r.uid} r=${r} hws=${myHw} update=${update}/>`):html`<div className="tc-empty">Пока никого нет. Попроси учеников отправить отчёт.</div>`}
+    ${students.length?students.map(r=>html`<${StudentCard} key=${r.sid||r.uid} r=${r} hws=${myHw} update=${update}/>`):html`<div className="tc-empty">Отчётов пока нет. Попроси учеников отправить отчёт.</div>`}
     <div className="code-box"><textarea id="tc-paste" rows="2" value=${paste} placeholder="Вставь код отчёта или эссе ученика (WORDY-R1 / WORDY-E1…)" onChange=${e=>{ setPaste(e.target.value); setMsg(''); }} aria-label="Код отчёта ученика"></textarea>
       <div className="actions"><button className="btn small" id="tc-add" disabled=${!paste.trim()} onClick=${addReport}>Добавить отчёт</button></div>${msg?html`<p className="muted" role="status">${msg}</p>`:null}</div>
     <div className="sec-h"><h2>Новое задание</h2></div>
@@ -3349,7 +3363,7 @@ function TeacherCabinet({st,update,onClose}){ const cloud=useCloud(); const [liv
       <div className="set-row"><button className="btn wide" id="tc-create" disabled=${busy||!canCreate} onClick=${createHw}>Задать</button></div>
     </div>
     ${hwCode?html`<div className="code-box"><p className="muted">Код задания для учеников без онлайн-доступа:</p><textarea readOnly rows="2" value=${hwCode} onFocus=${e=>e.target.select()} aria-label="Код задания"></textarea>
-      <div className="actions"><button className="btn small" onClick=${()=>{ navigator.clipboard&&navigator.clipboard.writeText(hwCode).then(()=>SFX('correct'),()=>{}); }}>Скопировать</button>${hwCode.length>3800?html`<small className="muted">Код длинный (${hwCode.length} символов): Telegram может разбить его на части — лучше отправить в WhatsApp или как файл.</small><button className="btn small ghost" onClick=${()=>saveFile('wordy-zadanie.txt',hwCode)}>Сохранить файлом</button>`:null}</div></div>`:null}
+      <div className="actions"><button className="btn small" onClick=${()=>{ copyText(hwCode).then(ok=>{ if(ok) SFX('correct'); }); }}>Скопировать</button>${hwCode.length>3800?html`<small className="muted">Код длинный (${hwCode.length} символов): Telegram может разбить его на части — лучше отправить в WhatsApp или как файл.</small><button className="btn small ghost" onClick=${()=>saveFile('wordy-zadanie.txt',hwCode)}>Сохранить файлом</button>`:null}</div></div>`:null}
     ${myHw.length?html`<div className="sec-h"><h2>Выданные задания</h2></div>${myHw.map(h=>{ const n=students.filter(r=>(r.hwDone||[]).includes(h.id)||hwDoneR(h,r)).length;
       return html`<div key=${h.id} className="hw-row"><div className="hw-main"><b>${hwTitle(h)}</b><small>${dueLabel(h.due)} · сделали ${n} из ${students.length}</small></div>
         <button className="btn small ghost" onClick=${()=>{ const c=makeCode('H1',{hw:[h]}); setHwCode(c); }}>Код</button>
@@ -3402,7 +3416,7 @@ function EssayBank({st}){ const cloud=useCloud(); const [notes,setNotes]=useStat
         ${open===e.id?html`<div className="es-body"><p className="muted">${e.prompt}</p>${e.text.split(/\n\s*\n/).map((p,i)=>html`<p key=${i}>${p}</p>`)}
           ${n?html`<div className="es-note"><b>Комментарий учителя</b><p>${n}</p></div>`:null}
           <button className="btn small ghost" onClick=${()=>setCode(makeCode('E1',{sid:st.sid,name:st.sname||'',essay:{...e,text:e.text.slice(0,4000)}}))}>Отправить учителю кодом</button>
-          ${code?html`<div className="code-box"><textarea readOnly rows="3" value=${code} onFocus=${x=>x.target.select()}></textarea><div className="actions"><button className="btn small" onClick=${()=>navigator.clipboard&&navigator.clipboard.writeText(code).then(()=>SFX('correct'),()=>{})}>Скопировать</button></div></div>`:null}</div>`:null}</div>`; })}</div>`; }
+          ${code?html`<div className="code-box"><textarea readOnly rows="3" value=${code} onFocus=${x=>x.target.select()}></textarea><div className="actions"><button className="btn small" onClick=${()=>copyText(code).then(ok=>{ if(ok) SFX('correct'); })}>Скопировать</button></div></div>`:null}</div>`:null}</div>`; })}</div>`; }
 /* teacher: essays inside a student card */
 function TeacherEssays({r,update}){ const cloud=useCloud(); const [open,setOpen]=useState(null), [txt,setTxt]=useState({}), [saved,setSaved]=useState({}), [notes,setNotes]=useState({});
   const ess=r.essays||[]; const uid=r.uid;
@@ -3410,7 +3424,7 @@ function TeacherEssays({r,update}){ const cloud=useCloud(); const [open,setOpen]
   if(!ess.length) return null;
   const save=async e=>{ const c=(txt[e.id]||'').trim(); if(!c) return; SFX('pop');
     if(cloud.state==='on'&&cloud.owner&&uid){ try{ await cloud.db.doc('notes/'+uid).set({...notes,[e.id]:c.slice(0,2000)}); setSaved(x=>({...x,[e.id]:'online'})); W('react','happy'); return; }catch(x){} }
-    const msg='Комментарий к эссе «'+e.title+'» ('+e.date+'):\n'+c; try{ await navigator.clipboard.writeText(msg); }catch(x){} setSaved(x=>({...x,[e.id]:'copied'})); };
+    const msg='Комментарий к эссе «'+e.title+'» ('+e.date+'):\n'+c; if(await copyText(msg)) setSaved(x=>({...x,[e.id]:'copied'})); };
   return html`<div className="tc-ess"><b>Эссе (${ess.length})</b>${ess.map(e=>html`<div key=${e.id} className="es-item"><button className="es-top" onClick=${()=>setOpen(open===e.id?null:e.id)}><b>${e.title}</b><small>${e.date} · ${wcount(e.text)} слов${e.band!=null?' · ИИ: '+fmtB(e.band):''}${notes[e.id]?' · комментарий отправлен':''}</small></button>
     ${open===e.id?html`<div className="es-body"><p className="muted">${e.prompt}</p>${String(e.text).split(/\n\s*\n/).map((p,i)=>html`<p key=${i}>${p}</p>`)}
       <textarea className="mk-text small" placeholder="Твой комментарий ученику…" value=${txt[e.id]!=null?txt[e.id]:(notes[e.id]||'')} onChange=${x=>{ const v=x.target.value; setTxt(t=>({...t,[e.id]:v})); }}></textarea>
@@ -3427,7 +3441,7 @@ function BackupBox({st,restore}){ const cloud=useCloud(); const [msg,setMsg]=use
   const canCloud=cloud.state==='on'&&cloud.uid;
   const ref=()=>cloud.db.doc('data/users/'+cloud.uid+'/backup');
   useEffect(()=>{ if(!canCloud) return; ref().get().then(s=>{ if(s.exists){ const d=s.data(); setCloudAt(d.at||null); } }).catch(()=>{}); },[canCloud]);
-  const toFile=async()=>{ SFX('pop'); const r=await saveFile('wordy-progress-'+dayKey()+'.json',makeBackup(st)); setMsg(r==='saved'||r==='link'?'Файл с прогрессом сохранён. Храни его в надёжном месте.':r==='declined'?'Сохранение отменено.':'Не получилось сохранить файл в этом окне.'); };
+  const toFile=async()=>{ SFX('pop'); const r=await saveFile('wordy-progress-'+dayKey()+'.json',makeBackup(st)); setMsg(r==='saved'||r==='link'?'Файл с прогрессом сохранён. Храни его в надёжном месте.':r==='declined'?'Сохранение отменено.':'Не удалось сохранить файл в этом окне.'); };
   const toCloud=async()=>{ if(!canCloud||busy) return; setBusy(true); try{ const at=Date.now(); await ref().set({at,data:makeBackup(st)}); setCloudAt(at); setMsg('Копия сохранена в облаке Claude. Её видишь только ты.'); SFX('correct'); }catch(e){ setMsg(e&&e.code==='quota_exceeded'?'В облаке не хватило места.':'Не получилось сохранить в облако.'); } setBusy(false); };
   const fromCloud=async()=>{ if(!canCloud) return; try{ const s=await ref().get(); const o=s.exists&&readBackup(s.data().data); if(o) setAsk(o); else setMsg('В облаке нет копии.'); }catch(e){ setMsg('Облако недоступно.'); } };
   const fromFile=e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return; const r=new FileReader(); r.onload=()=>{ const o=readBackup(String(r.result||'')); if(o) setAsk(o); else { SFX('wrong'); setMsg('Это не файл прогресса Wordy.'); } }; r.readAsText(f); };
@@ -3439,7 +3453,7 @@ function BackupBox({st,restore}){ const cloud=useCloud(); const [msg,setMsg]=use
     ${canCloud?html`<div className="set-row wrap"><div><strong>Облачная копия</strong><p>${cloudAt?'Последняя копия: '+fmt(cloudAt):'Ещё не сохранялась'} · Ворди сохраняет её сам раз в день</p></div>
       <div className="chips"><button className="btn small" id="bk-cloud" disabled=${busy} onClick=${toCloud}>Сохранить сейчас</button>${cloudAt?html`<button className="btn small ghost" id="bk-cloud-get" onClick=${fromCloud}>Восстановить</button>`:null}</div></div>`:null}
     ${msg?html`<p className="muted bk-msg" role="status">${msg}</p>`:null}
-    ${ask?html`<div className="confirm-box"><p><b>Восстановить прогресс от ${fmt(ask.at)}?</b> Текущий прогресс на этом устройстве заменится: монет ${ask.state.coins|0}, XP ${ask.state.xp|0}, слов в повторении ${Object.keys(ask.state.boxes||{}).length}.</p>
+    ${ask?html`<div className="confirm-box"><p><b>Восстановить прогресс от ${fmt(ask.at)}?</b> Прогресс на этом устройстве будет заменён: монет ${ask.state.coins|0}, XP ${ask.state.xp|0}, слов в повторении ${Object.keys(ask.state.boxes||{}).length}.</p>
       <div className="actions"><button className="btn small ghost" onClick=${()=>setAsk(null)}>Отмена</button><button className="btn small" id="bk-yes" onClick=${()=>{ restore(ask.state); setAsk(null); setMsg('Прогресс восстановлен!'); }}>Восстановить</button></div></div>`:null}
   </div>`; }
 /* level change: the person decides, the sheet says exactly what will happen */
@@ -3449,7 +3463,7 @@ function FeedbackBox({st}){ const {be,user}=useAcc(); const [kind,setKind]=useSt
     try{ if(!be||!be.sendFeedback) throw accE('Отзывы работают на сайте Wordy.');
       await be.sendFeedback({kind,text,contact:user?'':contact,page:location.pathname+location.hash,level:st.level||'',ua:navigator.userAgent.slice(0,160)}); setState('sent'); setText(''); SFX('pop'); W('react','happy'); W('say','Спасибо! Я передам.',0,true); }
     catch(e){ setErr(e); setState(''); } };
-  if(state==='sent') return html`<div className="set-group"><div className="set-row"><div><strong>Спасибо, сообщение отправлено</strong><p>Автор Wordy прочитает его. Если нужен ответ, он напишет ${user?'на '+user.email:'по контакту, который ты оставил'}.</p></div><button className="btn small ghost" id="fb-more" onClick=${()=>setState('')}>Ещё</button></div></div>`;
+  if(state==='sent') return html`<div className="set-group"><div className="set-row"><div><strong>Спасибо, сообщение отправлено</strong><p>Автор Wordy прочитает сообщение и при необходимости ответит ${user?'на '+user.email:'по контакту, который ты оставил'}.</p></div><button className="btn small ghost" id="fb-more" onClick=${()=>setState('')}>Ещё</button></div></div>`;
   return html`<div className="set-group fb-box" id="fb-box"><div className="set-row wrap"><div><strong>Сообщить об ошибке или предложить идею</strong><p>Что сломалось, что неудобно, чего не хватает</p></div>
     <div className="chips"><button className="chip" id="fb-bug" aria-pressed=${kind==='bug'} onClick=${()=>setKind('bug')}>Ошибка</button><button className="chip" id="fb-idea" aria-pressed=${kind==='idea'} onClick=${()=>setKind('idea')}>Идея</button></div></div>
     <div className="fb-form"><textarea id="fb-text" rows="4" maxLength="2000" value=${text} placeholder=${kind==='bug'?'Например: в мини-тесте после ответа подсвечивается не тот вариант':'Например: добавить тренировку фразовых глаголов'} onChange=${e=>setText(e.target.value)}></textarea>
@@ -3489,7 +3503,7 @@ function Settings({st,update,reset,restore}){
      <div className="set-row wrap"><div><strong>Темп на день</strong><p>Новые слова для «Слов дня» и общая цель на кольце «Сегодня» (новые + повторение)</p></div>
        <div className="pace"><span className="pace-l">Новых слов</span><div className="chips">${[5,10,15,20].map(n=>html`<button key=${n} className="chip" id=${'set-dn-'+n} aria-pressed=${(st.dailyNew||10)===n} onClick=${()=>{ SFX('tap'); update(()=>({dailyNew:n})); W('react','nod'); }}>${n}</button>`)}</div>
          <span className="pace-l">Цель за день</span><div className="chips">${[5,10,20,30].map(n=>html`<button key=${n} className="chip" id=${'goal-'+n} aria-pressed=${st.goal===n} onClick=${()=>{ update(()=>({goal:n})); W('react','nod'); }}>${n}</button>`)}</div></div></div>
-     <div className="set-row wrap"><div><strong>Возраст</strong><p>${st.age==='u13'?'До 13 лет проверка с помощью ИИ выключена: тексты и голос не отправляются в ИИ.':'Нужен, чтобы включать функции, подходящие по возрасту'}</p></div>
+     <div className="set-row wrap"><div><strong>Возраст</strong><p>${st.age==='u13'?'До 13 лет проверка с помощью ИИ выключена: тексты и голос не отправляются в ИИ.':'Нужен для настройки функций по возрасту'}</p></div>
        <${AgeChips} v=${st.age} set=${a=>update(()=>({age:a}))} pre="set-age-"/></div></div>
    <${PushBox} st=${st}/>
    <${AccSettings} st=${st}/>
@@ -3502,7 +3516,7 @@ function Settings({st,update,reset,restore}){
    <div className="set-group">
      <${Sw} k="sound" label="Звуки" desc="Голос Ворди, ответы, награды"/>
      <${Sw} k="talk" label="Реплики" desc="Ворди комментирует ответы в облачке"/>
-     <${Sw} k="sleep" label="Сон при бездействии" desc="Засыпает, если долго ничего не делать"/>
+     <${Sw} k="sleep" label="Сон при бездействии" desc="Засыпает при бездействии"/>
      <div className="set-row"><div><strong>Как пользоваться Wordy</strong><p>Обучение за минуту: слова дня, грамматика, игры, награды и настройки</p></div><button className="btn small ghost" id="tour-again" onClick=${()=>{ SFX('pop'); try{ window.dispatchEvent(new Event('wordy-tour')); }catch(e){} }}>Показать</button></div>
      <div className="set-row"><div><strong>Позвать Ворди</strong><p>Он помашет тебе лапкой</p></div><button className="btn small ghost" id="wave-btn" onClick=${()=>{ W('react','wave'); W('say','Я здесь! Привет!',0,true); }}>Помахать</button></div>
    </div>
@@ -3523,133 +3537,133 @@ function Settings({st,update,reset,restore}){
 /* ================= MOCK TESTS: data (original items in exam format) ================= */
 const TFNG=['TRUE','FALSE','NOT GIVEN'], YNNG=['YES','NO','NOT GIVEN'];
 const IELTS_MOCKS=[{id:'ielts1',title:'IELTS Academic · Тест 1',
- listening:__WD[1126],
+ listening:__WD[1036],
  reading:[
-  {title:'The Wolves of Yellowstone',paras:__WD[1127],
+  {title:'The Wolves of Yellowstone',paras:__WD[1037],
    groups:[
-    {ins:'Вопросы 1–6. Соответствует ли утверждение тексту? TRUE — да, FALSE — противоречит, NOT GIVEN — в тексте нет информации.',opts:TFNG,qs:__WD[1128]},
-    __WD[1129],
-    __WD[1130]]},
-  {title:'Why We Forget',paras:__WD[1131],
+    {ins:'Вопросы 1–6. Соответствует ли утверждение тексту? TRUE — да, FALSE — противоречит, NOT GIVEN — в тексте нет информации.',opts:TFNG,qs:__WD[1038]},
+    __WD[1039],
+    __WD[1040]]},
+  {title:'Why We Forget',paras:__WD[1041],
    groups:[
-    __WD[1132],
-    __WD[1133],
+    __WD[1042],
+    __WD[1043],
     {ins:'Вопросы 23–26. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:[
      ['Ebbinghaus tested a large group of volunteers.',1],
      ['Proactive interference involves old information affecting new learning.',0],
      ['The divers in the experiment were professional athletes.',2],
      ['Rereading notes is more effective than self-testing.',1]]}]}],
- writing:__WD[1134],
- speaking:__WD[1135]
+ writing:__WD[1044],
+ speaking:__WD[1045]
 }];
 
 /* ---------- IELTS Academic tests 2–3 (original items) ---------- */
 IELTS_MOCKS.push(
 {id:'ielts2',title:'IELTS Academic · Тест 2',
- listening:__WD[1136],
+ listening:__WD[1046],
  reading:[
-  {title:'The Story of Paper Money',paras:__WD[1137],
+  {title:'The Story of Paper Money',paras:__WD[1047],
    groups:[
-    {ins:'Вопросы 1–5. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1138]},
-    __WD[1139],
-    __WD[1140]]},
-  {title:'Microplastics: A Hidden Threat?',paras:__WD[1141],
+    {ins:'Вопросы 1–5. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1048]},
+    __WD[1049],
+    __WD[1050]]},
+  {title:'Microplastics: A Hidden Threat?',paras:__WD[1051],
    groups:[
-    __WD[1142],
-    {ins:'Вопросы 19–22. Совпадает ли утверждение с мнением автора? YES — да, NO — противоречит, NOT GIVEN — автор об этом не говорит.',opts:YNNG,qs:__WD[1143]},
-    __WD[1144]]}],
- writing:__WD[1145],
- speaking:__WD[1146]
+    __WD[1052],
+    {ins:'Вопросы 19–22. Совпадает ли утверждение с мнением автора? YES — да, NO — противоречит, NOT GIVEN — автор об этом не говорит.',opts:YNNG,qs:__WD[1053]},
+    __WD[1054]]}],
+ writing:__WD[1055],
+ speaking:__WD[1056]
 },
 {id:'ielts3',title:'IELTS Academic · Тест 3',
- listening:__WD[1147],
+ listening:__WD[1057],
  reading:[
-  {title:'The Secret of Spider Silk',paras:__WD[1148],
+  {title:'The Secret of Spider Silk',paras:__WD[1058],
    groups:[
-    {ins:'Вопросы 1–5. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1149]},
-    __WD[1150],
-    __WD[1151]]},
-  {title:'The Paradox of Choice',paras:__WD[1152],
+    {ins:'Вопросы 1–5. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1059]},
+    __WD[1060],
+    __WD[1061]]},
+  {title:'The Paradox of Choice',paras:__WD[1062],
    groups:[
     {ins:'Вопросы 14–17. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:[
      ['Choice is harmful in all situations.',1],['The way options are presented has a major influence on decisions.',0],
      ['Companies that reduced their range of products increased their profits.',2],['Deciding in advance what is "good enough" is a very useful skill.',0]]},
-    __WD[1153],
-    __WD[1154]]}],
- writing:__WD[1155],
- speaking:__WD[1156]
+    __WD[1063],
+    __WD[1064]]}],
+ writing:__WD[1065],
+ speaking:__WD[1066]
 });
 
 /* ---------- IELTS Academic tests 4–5 (original items) ---------- */
 IELTS_MOCKS.push(
 {id:'ielts4',title:'IELTS Academic · Тест 4',
- listening:__WD[1157],
+ listening:__WD[1067],
  reading:[
-  {title:'Coffee: From Legend to Global Commodity',paras:__WD[1158],
+  {title:'Coffee: From Legend to Global Commodity',paras:__WD[1068],
    groups:[
-    __WD[1159],
+    __WD[1069],
     {ins:'Вопросы 6–9. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:[
      ['The story of Kaldi was written down at the time coffee was discovered.',1],['Coffee plants still grow naturally in Ethiopia.',0],
      ['Attempts to close coffee houses in Istanbul usually succeeded in the long term.',1],['English coffee houses served food as well as drinks.',2]]},
-    __WD[1160]]},
-  {title:'Working From Anywhere',paras:__WD[1161],
+    __WD[1070]]},
+  {title:'Working From Anywhere',paras:__WD[1071],
    groups:[
-    {ins:'Вопросы 14–18. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1162]},
-    __WD[1163],
-    __WD[1164]]}],
- writing:__WD[1165],
- speaking:__WD[1166]
+    {ins:'Вопросы 14–18. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1072]},
+    __WD[1073],
+    __WD[1074]]}],
+ writing:__WD[1075],
+ speaking:__WD[1076]
 },
 {id:'ielts5',title:'IELTS Academic · Тест 5',
- listening:__WD[1167],
+ listening:__WD[1077],
  reading:[
-  {title:'Navigating by the Stars',paras:__WD[1168],
+  {title:'Navigating by the Stars',paras:__WD[1078],
    groups:[
-    __WD[1169],
+    __WD[1079],
     {ins:'Вопросы 6–9. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:[
      ['Polynesians reached Easter Island before New Zealand.',2],['Navigators could use ocean swells even when the sky was cloudy.',0],
      ['Hōkūle\'a used a compass to check its direction.',1],['Mau Piailug had sailed to Tahiti before 1976.',2]]},
-    __WD[1170]]},
-  {title:'Can Machines Be Creative?',paras:__WD[1171],
+    __WD[1080]]},
+  {title:'Can Machines Be Creative?',paras:__WD[1081],
    groups:[
-    {ins:'Вопросы 14–17. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1172]},
-    __WD[1173],
-    __WD[1174]]}],
- writing:__WD[1175],
- speaking:__WD[1176]
+    {ins:'Вопросы 14–17. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1082]},
+    __WD[1083],
+    __WD[1084]]}],
+ writing:__WD[1085],
+ speaking:__WD[1086]
 });
 
 /* ---------- full-format additions: Listening parts (original scripts) ---------- */
-const IELTS_EXTRA=__WD[1177];
+const IELTS_EXTRA=__WD[1087];
 
 /* ---------- full-format additions: Reading Passage 3 (original texts) ---------- */
-IELTS_EXTRA.ielts1.passage={title:'The Science of Laughter',paras:__WD[1178],
+IELTS_EXTRA.ielts1.passage={title:'The Science of Laughter',paras:__WD[1088],
  groups:[
-  __WD[1179],
-  {ins:'Вопросы 32–36. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1180]},
-  __WD[1181]]};
+  __WD[1089],
+  {ins:'Вопросы 32–36. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1090]},
+  __WD[1091]]};
 
-IELTS_EXTRA.ielts2.passage=__WD[1182];
+IELTS_EXTRA.ielts2.passage=__WD[1092];
 
-IELTS_EXTRA.ielts3.passage={title:'Mining the Deep Sea',paras:__WD[1183],
+IELTS_EXTRA.ielts3.passage={title:'Mining the Deep Sea',paras:__WD[1093],
  groups:[
-  {ins:'Вопросы 27–31. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1184]},
-  __WD[1185],
-  __WD[1186]]};
+  {ins:'Вопросы 27–31. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1094]},
+  __WD[1095],
+  __WD[1096]]};
 
-IELTS_EXTRA.ielts4.passage={title:'Bilingualism and the Brain',paras:__WD[1187],
+IELTS_EXTRA.ielts4.passage={title:'Bilingualism and the Brain',paras:__WD[1097],
  groups:[
-  __WD[1188],
-  {ins:'Вопросы 32–36. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1189]},
-  __WD[1190]]};
+  __WD[1098],
+  {ins:'Вопросы 32–36. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1099]},
+  __WD[1100]]};
 
-IELTS_EXTRA.ielts5.passage={title:'The Hidden Kingdom of Fungi',paras:__WD[1191],
+IELTS_EXTRA.ielts5.passage={title:'The Hidden Kingdom of Fungi',paras:__WD[1101],
  groups:[
-  __WD[1192],
+  __WD[1102],
   {ins:'Вопросы 33–36. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:[
    ['Most species of fungi have not yet been described by scientists.',0],['The idea of fungal networks between trees has been completely disproved.',1],
    ['Popular books about forests sell better than other science books.',2],['Research into fungi deserves more financial support.',0]]},
-  __WD[1193]]};
+  __WD[1103]]};
 
 /* merge: full format = 4 listening parts (40 q) + 3 passages (40 q); renumber old instructions; attach audio */
 (()=>{ const pn=p=>+(p.title.match(/Part (\d)/)||[0,0])[1];
@@ -3661,15 +3675,15 @@ IELTS_EXTRA.ielts5.passage={title:'The Hidden Kingdom of Fungi',paras:__WD[1191]
     m.reading.push(x.passage); }); })();
 
 /* ---------- full-length Listening scripts (exam length ~4–5 min per part); '--' marks the mid-part pause ---------- */
-const LS2=__WD[1194];
+const LS2=__WD[1104];
 
-Object.assign(LS2,__WD[1195]);
+Object.assign(LS2,__WD[1105]);
 
 /* apply full-length scripts */
 (()=>{ IELTS_MOCKS.forEach(m=>m.listening.forEach(p=>{ const o=LS2[m.id+'-'+p.n]; if(!o) return; p.script=o.script; p.desc=o.desc; p.kind=o.kind; if(o.split) p.split=o.split; if(o.qs) p.qs=o.qs; })); })();
 /* extra exam-length material: start = after the opening line, end1 = just before the mid-part pause, end = at the end */
-LS2['ielts5-4']=__WD[1196];
-const LS2X=__WD[1197];
+LS2['ielts5-4']=__WD[1106];
+const LS2X=__WD[1107];
 (()=>{ IELTS_MOCKS.forEach(m=>m.listening.forEach(p=>{ const o=LS2[m.id+'-'+p.n]; if(o&&!p.desc){ p.script=o.script; p.desc=o.desc; p.kind=o.kind; }
   const x=LS2X[m.id+'-'+p.n]; if(!x) return; let sc=p.script.slice(); if(x.voices) p.voices={...p.voices,...x.voices};
   if(x.start) sc.splice(1,0,...x.start);
@@ -3678,111 +3692,111 @@ const LS2X=__WD[1197];
   p.script=sc; })); })();
 
 /* full-length Speaking for tests 1–5 (Part 1 ≈ 9 questions on 3 topics, Part 2 with follow-up, Part 3 ≈ 6 questions) */
-const SP_FULL=__WD[1198];
+const SP_FULL=__WD[1108];
 (()=>{ IELTS_MOCKS.forEach(m=>{ const s=SP_FULL[m.id]; if(s) m.speaking=s; }); })();
 /*MORE_TESTS*/
 /* ---------- IELTS Academic · Test 6 (original items) ---------- */
 IELTS_MOCKS.push({id:'ielts6',title:'IELTS Academic · Тест 6',
- listening:__WD[1199],
+ listening:__WD[1109],
  reading:[
-  {title:'The Story of Glass',paras:__WD[1200],
+  {title:'The Story of Glass',paras:__WD[1110],
    groups:[
-    __WD[1201],
+    __WD[1111],
     {ins:'Вопросы 6–9. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:[
      ['The first glass objects made in Mesopotamia were clear.',1],['The Romans used glass in windows.',0],
      ['Venetian glassmakers were allowed to work in other countries.',1],['George Ravenscroft became very rich from his invention.',2]]},
-    __WD[1202]]},
-  {title:'Music Lessons and the Mind',paras:__WD[1203],
+    __WD[1112]]},
+  {title:'Music Lessons and the Mind',paras:__WD[1113],
    groups:[
-    __WD[1204],
-    {ins:'Вопросы 19–22. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1205]},
-    __WD[1206]]},
-  {title:'The Puzzle of the Placebo',paras:__WD[1207],
+    __WD[1114],
+    {ins:'Вопросы 19–22. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1115]},
+    __WD[1116]]},
+  {title:'The Puzzle of the Placebo',paras:__WD[1117],
    groups:[
-    __WD[1208],
-    {ins:'Вопросы 32–36. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1209]},
-    __WD[1210]]}],
- writing:__WD[1211],
- speaking:__WD[1212]
+    __WD[1118],
+    {ins:'Вопросы 32–36. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1119]},
+    __WD[1120]]}],
+ writing:__WD[1121],
+ speaking:__WD[1122]
 });
 /*END_T6*/
 /* ---------- IELTS Academic · Test 7 (original items) ---------- */
 IELTS_MOCKS.push({id:'ielts7',title:'IELTS Academic · Тест 7',
- listening:__WD[1213],
+ listening:__WD[1123],
  reading:[
-  {title:'Measuring the Year',paras:__WD[1214],
+  {title:'Measuring the Year',paras:__WD[1124],
    groups:[
-    {ins:'Вопросы 1–6. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1215]},
-    __WD[1216]]},
-  __WD[1217],
-  {title:'Can Money Buy Happiness?',paras:__WD[1218],
+    {ins:'Вопросы 1–6. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1125]},
+    __WD[1126]]},
+  __WD[1127],
+  {title:'Can Money Buy Happiness?',paras:__WD[1128],
    groups:[
-    __WD[1219],
-    {ins:'Вопросы 32–36. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1220]},
-    __WD[1221]]}],
- writing:__WD[1222],
- speaking:__WD[1223]
+    __WD[1129],
+    {ins:'Вопросы 32–36. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1130]},
+    __WD[1131]]}],
+ writing:__WD[1132],
+ speaking:__WD[1133]
 });
 /*END_T7*/
 /* ---------- IELTS Academic · Test 8 (original items) ---------- */
 IELTS_MOCKS.push({id:'ielts8',title:'IELTS Academic · Тест 8',
- listening:__WD[1224],
+ listening:__WD[1134],
  reading:[
-  __WD[1225],
-  {title:'The Value of City Trees',paras:__WD[1226],
+  __WD[1135],
+  {title:'The Value of City Trees',paras:__WD[1136],
    groups:[
-    {ins:'Вопросы 14–19. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1227]},
-    __WD[1228]]},
-  __WD[1229]],
- writing:__WD[1230],
- speaking:__WD[1231]
+    {ins:'Вопросы 14–19. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1137]},
+    __WD[1138]]},
+  __WD[1139]],
+ writing:__WD[1140],
+ speaking:__WD[1141]
 });
 /*END_T8*/
 /* ---------- IELTS Academic · Test 9 (original items) ---------- */
 IELTS_MOCKS.push({id:'ielts9',title:'IELTS Academic · Тест 9',
- listening:__WD[1232],
+ listening:__WD[1142],
  reading:[
-  {title:'How the Dutch Took to Their Bikes',paras:__WD[1233],
+  {title:'How the Dutch Took to Their Bikes',paras:__WD[1143],
    groups:[
-    {ins:'Вопросы 1–7. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1234]},
-    __WD[1235]]},
-  {title:'The Mind of the Octopus',paras:__WD[1236],
+    {ins:'Вопросы 1–7. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1144]},
+    __WD[1145]]},
+  {title:'The Mind of the Octopus',paras:__WD[1146],
    groups:[
-    __WD[1237],
-    __WD[1238],
-    {ins:'Вопросы 23–26. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1239]}]},
-  __WD[1240]],
- writing:__WD[1241],
- speaking:__WD[1242]
+    __WD[1147],
+    __WD[1148],
+    {ins:'Вопросы 23–26. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1149]}]},
+  __WD[1150]],
+ writing:__WD[1151],
+ speaking:__WD[1152]
 });
 /*END_T9*/
 /* ---------- IELTS Academic · Test 10 (original items) ---------- */
 IELTS_MOCKS.push({id:'ielts10',title:'IELTS Academic · Тест 10',
- listening:__WD[1243],
+ listening:__WD[1153],
  reading:[
-  {title:'The Printing Revolution',paras:__WD[1244],
+  {title:'The Printing Revolution',paras:__WD[1154],
    groups:[
-    __WD[1245],
-    {ins:'Вопросы 5–9. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1246]},
-    __WD[1247]]},
-  {title:'Saving the World\'s Coral Reefs',paras:__WD[1248],
+    __WD[1155],
+    {ins:'Вопросы 5–9. TRUE, FALSE или NOT GIVEN?',opts:TFNG,qs:__WD[1156]},
+    __WD[1157]]},
+  {title:'Saving the World\'s Coral Reefs',paras:__WD[1158],
    groups:[
-    __WD[1249],
-    {ins:'Вопросы 20–23. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1250]},
-    __WD[1251]]},
-  __WD[1252]],
- writing:__WD[1253],
- speaking:__WD[1254]
+    __WD[1159],
+    {ins:'Вопросы 20–23. Совпадает ли утверждение с мнением автора? YES, NO или NOT GIVEN?',opts:YNNG,qs:__WD[1160]},
+    __WD[1161]]},
+  __WD[1162]],
+ writing:__WD[1163],
+ speaking:__WD[1164]
 });
 /*END_T10*/
 /* extra exam-length material for all tests: e1 before the mid-part pause, e2 before the last k lines */
-const LS3X=__WD[1255];
+const LS3X=__WD[1165];
 (()=>{ IELTS_MOCKS.forEach(m=>m.listening.forEach(p=>{ const x=LS3X[m.id+'-'+p.n]; if(!x) return; const sc=p.script.slice();
   if(x.e1){ const k=sc.findIndex(l=>l[0]==='--'); if(k>=0) sc.splice(k,0,...x.e1); }
   if(x.e2) sc.splice(sc.length-(x.k||0),0,...x.e2); p.script=sc; })); })();
 (()=>{ IELTS_MOCKS.forEach(m=>m.listening.forEach((p,i)=>{ if(!p.n) p.n=+(((p.title||'').match(/Part (\d)/)||[0,i+1])[1]); if(!p.audio) p.audio='audio/'+m.id+'-p'+p.n+'.mp3'; })); })();
-const IELTS_AUDIO=__WD[1256]; /*AUDIO_TIMES*/
-const SP_AUDIO=__WD[1257]; /*SP_AUDIO*/
+const IELTS_AUDIO=__WD[1166]; /*AUDIO_TIMES*/
+const SP_AUDIO=__WD[1167]; /*SP_AUDIO*/
 /* SAT: q = {t:type, p:passage, q:question, o:options, a:index | g:[accepted numeric answers], e:explanation} */
 const SQ_WIC='Which choice completes the text with the most logical and precise word or phrase?';
 const SQ_SEC='Which choice completes the text so that it conforms to the conventions of Standard English?';
@@ -3792,43 +3806,43 @@ const SAT_MOCKS=[{id:'sat1',title:'Digital SAT · Тест 1',
   m1:[
    {t:'Words in Context',p:'Marine biologists have found that coral reefs near volcanic vents in the Pacific are surprisingly ______: despite water acidity that would kill most corals, these reefs continue to grow.',q:SQ_WIC,o:['fragile','resilient','ancient','colorful'],a:1,e:'«Несмотря на кислотность… продолжают расти» — значит, рифы устойчивые. Resilient = устойчивый, способный восстанавливаться.'},
    {t:'Words in Context',p:"The novelist's early works were largely ______ by critics, who found them too experimental; only decades later were they recognized as masterpieces.",q:SQ_WIC,o:['celebrated','overlooked','translated','imitated'],a:1,e:'«Только спустя десятилетия признали шедеврами» — значит, сначала их не заметили / проигнорировали (overlooked).'},
-   __WD[1258],
-   __WD[1259],
-   __WD[1260],
-   __WD[1261],
-   __WD[1262],
+   __WD[1168],
+   __WD[1169],
+   __WD[1170],
+   __WD[1171],
+   __WD[1172],
    {t:'Boundaries',p:'The Atacama Desert in Chile is one of the driest places on ______ some weather stations there have never recorded rain.',q:SQ_SEC,o:['Earth,','Earth;','Earth','Earth, which'],a:1,e:'Два независимых предложения соединяет точка с запятой. Запятая одна — ошибка comma splice.'},
    {t:'Form, Structure, and Sense',p:'The collection of letters written by the explorer during her travels ______ now on display at the national museum.',q:SQ_SEC,o:['are','were','is','have been'],a:2,e:'Подлежащее — collection (единственное число), letters — внутри of-фразы. Нужно is.'},
    {t:'Boundaries',p:'Architect Zaha Hadid, known for her flowing ______ designed the aquatic center for the 2012 London Olympics.',q:SQ_SEC,o:['curves,','curves;','curves','curves—'],a:0,e:'Вставка «known for her flowing curves» выделяется запятыми с обеих сторон.'},
    {t:'Transitions',p:'Early electric cars of the 1900s were popular in cities because they were quiet and easy to drive. ______ the mass production of cheaper gasoline-powered cars soon pushed them off the market.',q:SQ_TR,o:['Similarly,','However,','For example,','Therefore,'],a:1,e:'Сначала популярность, потом вытеснение — противопоставление: However.'},
-   __WD[1263]],
+   __WD[1173]],
   hard:[
    {t:'Words in Context',p:"Although the committee's report was meant to resolve the dispute, its ______ language allowed both sides to claim victory.",q:SQ_WIC,o:['ambiguous','concise','hostile','technical'],a:0,e:'Обе стороны смогли заявить о победе — значит, формулировки двусмысленные (ambiguous).'},
    {t:'Words in Context',p:"The historian's account is notable for its ______: rather than relying on a single archive, she consulted letters, tax records, and oral histories from dozens of communities.",q:SQ_WIC,o:['brevity','thoroughness','partiality','whimsy'],a:1,e:'Десятки сообществ и разные источники — это основательность (thoroughness).'},
    {t:'Words in Context',p:"Far from being ______, the scientist's conclusion was the product of years of painstaking measurements.",q:SQ_WIC,o:['hasty','rigorous','controversial','obscure'],a:0,e:'«Far from being X» — противоположность «годам кропотливых измерений», то есть поспешный (hasty).'},
-   __WD[1264],
-   __WD[1265],
-   __WD[1266],
-   __WD[1267],
-   __WD[1268],
+   __WD[1174],
+   __WD[1175],
+   __WD[1176],
+   __WD[1177],
+   __WD[1178],
    {t:'Form, Structure, and Sense',p:'Neither the lead researcher nor her assistants ______ aware that the samples had been mislabeled.',q:SQ_SEC,o:['was','were','is','has been'],a:1,e:'При neither…nor глагол согласуется с ближайшим подлежащим: assistants → were. Прошедшее время — по смыслу (had been).'},
    {t:'Boundaries',p:"The museum's newest exhibit features three ______ a 2,000-year-old bronze mirror, a medieval astrolabe, and a nineteenth-century telegraph key.",q:SQ_SEC,o:['artifacts:','artifacts,','artifacts;','artifacts'],a:0,e:'Двоеточие вводит список после полного предложения.'},
    {t:'Transitions',p:'Most plants obtain nitrogen from the soil through their roots. The Venus flytrap, ______ grows in nitrogen-poor bogs and supplements its diet by trapping insects.',q:SQ_TR,o:['by contrast,','for instance,','in addition,','as a result,'],a:0,e:'Мухоловка поступает иначе, чем большинство растений — противопоставление: by contrast.'},
-   __WD[1269]],
+   __WD[1179]],
   easy:[
    {t:'Words in Context',p:'After hours of hiking in the heat, the team was ______ and needed to rest.',q:SQ_WIC,o:['exhausted','curious','delighted','generous'],a:0,e:'Часы похода по жаре и нужен отдых — exhausted (измотанный).'},
    {t:'Words in Context',p:'The new library is very ______ for students: it has quiet study rooms, a café, and free computers.',q:SQ_WIC,o:['narrow','useful','silent','empty'],a:1,e:'Перечислены удобства — значит, библиотека полезная (useful).'},
    {t:'Words in Context',p:'Scientists hope to ______ the cause of the disease so that they can develop a cure.',q:SQ_WIC,o:['ignore','identify','celebrate','borrow'],a:1,e:'Чтобы создать лекарство, причину нужно установить — identify.'},
-   __WD[1270],
-   __WD[1271],
-   __WD[1272],
-   __WD[1273],
+   __WD[1180],
+   __WD[1181],
+   __WD[1182],
+   __WD[1183],
    {t:'Form, Structure, and Sense',p:'Every morning, my grandmother ______ a short walk around the park.',q:SQ_SEC,o:['take','takes','taking','have taken'],a:1,e:'Present Simple, he/she → takes.'},
    {t:'Boundaries',p:'Maya packed everything she needed for the ______ a tent, a sleeping bag, and a flashlight.',q:SQ_SEC,o:['trip:','trip,','trip','trip;'],a:0,e:'Двоеточие вводит список.'},
    {t:'Form, Structure, and Sense',p:'The students proudly presented ______ science project to the whole school.',q:SQ_SEC,o:['its','their','there','they\'re'],a:1,e:'Students — множественное число, притяжательное their. There — «там», they\'re = they are.'},
    {t:'Transitions',p:'The final exam was very difficult. ______ most students passed it.',q:SQ_TR,o:['Therefore,','Nevertheless,','For example,','Similarly,'],a:1,e:'Трудный экзамен, но сдали — уступка: Nevertheless.'},
-   __WD[1274]]},
- math:__WD[1275]
+   __WD[1184]]},
+ math:__WD[1185]
 }];
 
 /* ================= MOCK TESTS: engine & UI ================= */
@@ -3842,8 +3856,11 @@ const MI={
   calc:()=>svg(html`<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 11h1M12 11h1M15.5 11h0M8.5 15h1M12 15h1M15.5 15v3"/>`),
   spark:()=>svg(html`<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>`,18)};
 
-const BAND40=[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[0,2]];
+const BAND40=[[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[2,2],[1,1],[0,0]];
 const band40=raw=>{ for(const [m,b] of BAND40) if(raw>=m) return b; return 0; };
+/* Academic Reading has its own table (ielts.org anchors: 15 → 5, 23 → 6, 30 → 7, 35 → 8) */
+const BAND40R=[[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[2,2],[1,1],[0,0]];
+const band40R=raw=>{ for(const [m,b] of BAND40R) if(raw>=m) return b; return 0; };
 const roundBand=x=>{ const f=Math.floor(x), r=x-f; return r<.25?f:r<.75?f+.5:f+1; };
 const fmtB=b=>b==null||isNaN(b)?'—':(+b).toFixed(1);
 const wcount=t=>(t.trim().match(/[A-Za-z0-9'’-]+/g)||[]).length;
@@ -3958,9 +3975,9 @@ function geminiAI(){ const C=window.WORDY_AI, MODELS=(C&&C.models)||[]; if(!MODE
   return api;
 }
 /* English interface: every prompt was written for a Russian speaker; this note turns all learner-facing text into English */
-const AI_EN_NOTE=__WD[1276];
+const AI_EN_NOTE=__WD[1186];
 const aiLang=p=>EN&&!/LANGUAGE OVERRIDE/.test(p)?p+'\n\n'+AI_EN_NOTE:p;
-const LIVE_EN_NOTE=__WD[1277];
+const LIVE_EN_NOTE=__WD[1187];
 /* read a JSON object that is still being written: close the open string / brackets, drop a dangling key */
 function jsonPeek(raw){ let s=String(raw||''); const a=s.indexOf('{'); if(a<0) return null; s=s.slice(a);
   let inStr=false, esc=false; const stack=[];
@@ -3975,7 +3992,7 @@ let _samplePromise=null;
 setTimeout(()=>{ if(!window.__wordyKid) getSample().then(x=>x&&x.warm&&x.warm()).catch(()=>{}); },2500);
 const getSample=()=>_samplePromise||(_samplePromise=((window.claude&&typeof window.claude.use==='function')?window.claude.use('sample').catch(()=>null):Promise.resolve(null)).then(x=>x||geminiAI()));
 function useSample(){ const [s,setS]=useState(undefined); useEffect(()=>{ let on=true; getSample().then(x=>{ if(on) setS(()=>(window.__wordyKid?null:x)||null); }); /* sample is a function: wrap so React does not call it as an updater */ return ()=>{ on=false; }; },[]); return s; }
-const AI_ERR=__WD[1278];
+const AI_ERR=__WD[1188];
 const aiOffText=()=>window.__wordyKid?'Функции с ИИ доступны с 13 лет.':'Проверка ИИ сейчас недоступна. Попробуй позже.';
 const aiErr=e=>AI_ERR[e&&e.code]||'Проверка временно недоступна. Попробуй ещё раз.';
 const clampB=x=>{ x=Math.round(Number(x)*2)/2; return isNaN(x)?null:Math.max(0,Math.min(9,x)); };
@@ -3996,7 +4013,7 @@ function speakingPrompt(m,ans,fs){ const lines=[];
   return 'You are a strict, experienced IELTS Speaking examiner. Below is a transcript of a candidate\'s practice test (speech recognition or typed, so ignore punctuation and spelling). Assess Fluency and Coherence, Lexical Resource and Grammatical Range and Accuracy from the transcript. Pronunciation cannot be judged from text: do not score it. Short, memorised or missing answers lower the bands.'+IELTS_CAL+' Be realistic.\n\n'+lines.join('\n\n').slice(0,9000)
    +(fs?'\n\nMEASURED BY THE APP from the live recording (use it for Fluency): speech rate '+fs.wpm+' words per minute; '+fs.ppm+' pauses longer than 1.5 seconds per minute (longest '+fs.longest+' s); filler words: '+(fs.filN?Object.entries(fs.fil).map(([n,c])=>n+' x'+c).join(', '):'none detected')+(fs.p2!=null?'; Part 2 long turn lasted '+fs.p2+' seconds':'')+'. Mention speed, pauses and fillers in "improve" if they are a problem.':'')+'\n\nWrite every explanation in Russian; quote the candidate\'s English exactly in "from".\nReply with ONLY a JSON object: {"band":6,"crit":{"fc":6,"lr":6,"gra":5.5},"summary":"2-3 предложения","strengths":["..."],"improve":["..."],"fixes":[{"from":"...","to":"...","why":"..."}]}. At most 3 strengths, 4 improve items, 6 fixes.'; }
 /* AI examiners tend to over-score: anchor them */
-const IELTS_CAL=__WD[1279];
+const IELTS_CAL=__WD[1189];
 const pronAdd=(secs,what)=>'\n\nAUDIO ATTACHED: a '+secs+'-second recording of the candidate\'s own voice ('+what+'). Listen to it and assess Pronunciation as crit "pr" using the IELTS pronunciation descriptors: individual sounds, word stress, sentence stress and intonation, connected speech, and how much effort the listener needs. The candidate is a Russian or Kyrgyz speaker: listen for th, w/v, h, final voiced consonants, short and long vowels, -ed endings and word stress. Judge pronunciation from the recording, not from the transcript (speech recognition hides errors). Add to the JSON "pr" inside "crit" and "pron":[{"word":"the English word or phrase","heard":"how it sounded (IPA or simple Russian letters)","tip":"как исправить, по-русски"}] with at most 6 real problems (empty array if none). The overall "band" must include pr (average of the four criteria).';
 const CRIT_N={ta:'Task Response',cc:'Coherence & Cohesion',lr:'Lexical Resource',gra:'Grammar',fc:'Fluency & Coherence',pr:'Pronunciation'};
 function Feedback({fb,keys}){ return html`<div className="mk-fb enter">
@@ -4035,12 +4052,13 @@ function MockHub({st,kind,openMock}){
     <p className="hint-line">Как на настоящем экзамене: второй модуль подбирается по результату первого. Баллы — примерная оценка по шкале 400–1600.</p>
     ${SAT_MOCKS.map(m=>{ const r=((st.mocks||{})[m.id]||{}).sat;
       return html`<article key=${m.id} className="mk-card enter">
-        <div className="mk-card-h"><div><b>${m.title}</b><small>${r?'Последний результат: '+r.date.split('-').reverse().join('.'):'Reading & Writing — 2 модуля по 12 вопросов, Math — 2 модуля по 10'}</small></div><span className=${'mk-ov sat'+(r&&r.total?' on':'')}>${r&&r.total?r.total:'—'}</span></div>
+        <div className="mk-card-h"><div><b>${m.title}</b><small>${r?'Последний результат: '+r.date.split('-').reverse().join('.'):m.full?'Полный формат: Reading & Writing — 2 модуля по 27 вопросов, Math — 2 модуля по 22':'Короткий формат: Reading & Writing — 2 модуля по 12 вопросов, Math — 2 модуля по 10'}</small></div><span className=${'mk-ov sat'+(r&&r.total?' on':'')}>${r&&r.total?r.total:'—'}</span></div>
         ${r?html`<div className="mk-crit">${r.rw!=null?html`<span><em>${r.rw}</em>Reading & Writing</span>`:null}${r.math!=null?html`<span><em>${r.math}</em>Math</span>`:null}</div>`:null}
-        <button className="btn wide" id=${'mk-'+m.id+'-full'} onClick=${()=>openMock({kind:'sat',id:m.id,part:'full'})}>Пройти весь тест · ≈ 1 ч</button>
+        <button className="btn wide" id=${'mk-'+m.id+'-full'} onClick=${()=>openMock({kind:'sat',id:m.id,part:'full'})}>${m.full?'Пройти весь тест · 2 ч 14 мин':'Пройти весь тест · ≈ 1 ч'}</button>
         <div className="mk-two"><button className="btn ghost" id=${'mk-'+m.id+'-rw'} onClick=${()=>openMock({kind:'sat',id:m.id,part:'rw'})}>${MI.book()} Reading & Writing</button>
           <button className="btn ghost" id=${'mk-'+m.id+'-math'} onClick=${()=>openMock({kind:'sat',id:m.id,part:'math'})}>${MI.calc()} Math</button></div>
-      </article>`; })}`;
+      </article>`; })}
+    <p className="muted mk-official" id="mk-sat-official">Официальные пробные тесты от создателей SAT бесплатны в приложении Bluebook. Наши тесты повторяют их формат, а официальные стоит пройти перед экзаменом. <a href="https://satsuite.collegeboard.org/practice/practice-tests/bluebook" target="_blank" rel="noopener">Открыть сайт College Board</a></p>`;
 }
 
 /* ---------- shared answer widgets ---------- */
@@ -4167,7 +4185,7 @@ function flatReading(m){ const out=[]; m.reading.forEach((ps,pi)=>ps.groups.forE
 function rdOk(it,v){ const {g,q}=it; return g.gap?gapOk(v||'',q[1]):v===(g.opts||g.box||g.pm?q[1]:q[2]); }
 const pmOpts=P=>P.paras.map((_,k)=>'Paragraph '+String.fromCharCode(65+k));
 /* ---------- answer evidence: where in the text / recording the answer is ---------- */
-const EV_STOP=new Set(__WD[1280].split(' '));
+const EV_STOP=new Set(__WD[1190].split(' '));
 const evStem=w=>w.length>4?w.replace(/(ies)$/,'y').replace(/(ing|ed|es|e|s|ly)$/,''):w;
 const evToks=s=>String(s||'').toLowerCase().replace(/[^a-z0-9\s-]/g,' ').split(/\s+/).filter(w=>w&&!EV_STOP.has(w)).map(evStem).filter(w=>w.length>1);
 const evSplit=p=>{ const s=String(p).replace(/(\d)\.(\d)/g,'$1\u2024$2').replace(/\b(Dr|Mr|Mrs|Ms|St)\./g,'$1\u2024'); return (s.match(/[^.!?]+[.!?]+["')”]*\s*|[^.!?]+$/g)||[s]).map(x=>x.replace(/\u2024/g,'.').trim()).filter(Boolean); };
@@ -4196,7 +4214,7 @@ function listeningEvidence(m){ const out=[]; m.listening.forEach((p,k)=>{ const 
     if(best&&!Array.isArray(q)&&multi){ const w=lines.slice(best.i,best.i+3); span=w.length; text=w.map(x=>x.sp+': '+x.text).join('\n'); }
     else if(best&&/\?\s*$/.test(best.text)&&lines[best.i+1]){ const nx=lines[best.i+1]; span=2; text=best.text+'\n'+nx.text; }
     out.push(best?{part:k,line,span,sp,text,approx:!Array.isArray(q)}:null); }); }); return out; }
-const W2N=__WD[1281];
+const W2N=__WD[1191];
 /* AI: why is this the answer */
 const whyPrompt=(ctx,qtext,opts,correct,mine)=>'You are an IELTS teacher. A Russian-speaking student reviews one question. Explain in RUSSIAN, 2-4 short sentences: why the correct answer is right, pointing to the exact words in the text, and if the student answered differently, why their answer is wrong (for NOT GIVEN, say what information is missing). Do not repeat the whole text.\n\nTEXT:\n'+ctx+'\n\nQUESTION: '+qtext+(opts?'\nOPTIONS: '+opts:'')+'\nCORRECT ANSWER: '+correct+'\nSTUDENT ANSWER: '+(mine==null||mine===''?'(no answer)':mine)+'\n\nReturn JSON: {"why": "..."}';
 /* Google Play rule for apps with generative AI: learners can flag a bad AI answer without leaving the app. Goes to Firestore «feedback» (kind 'ai'). */
@@ -4343,7 +4361,7 @@ function DrillItem({x,val,set,res}){ const {m}=x; const [full,setFull]=useState(
     return html`<div className="dr-item">
       <p className="dr-src">${P.title} · абзац ${String.fromCharCode(65+x.ev.para)}</p>
       <p className="dr-para">${res&&!g.heads?evSplit(para).map((s,j)=>j>=x.ev.sent&&j<x.ev.sent+(x.ev.span||1)?html`<mark key=${j} className="ev-mark">${s} </mark>`:s+' '):para}</p>
-      ${!g.heads?html`<button className="link-btn dr-full" onClick=${()=>{ SFX('tap'); setFull(!full); }}>${full?'Скрыть остальной текст':'Ответа нет в этом абзаце? Показать весь текст'}</button>
+      ${!g.heads?html`<button className="link-btn dr-full" onClick=${()=>{ SFX('tap'); setFull(!full); }}>${full?'Скрыть остальной текст':'Показать весь текст'}</button>
         ${full?html`<div className="dr-all">${P.paras.map((pp,j)=>j===x.ev.para?null:html`<p key=${j}><b className="mk-pl">${String.fromCharCode(65+j)}</b>${pp}</p>`)}</div>`:null}`:null}
       ${body}
       <div className=${'mk-q'+(res?(ok?' good':' bad'):'')}><div className="mk-qt"><span>${g.heads?'Paragraph '+String.fromCharCode(65+x.ev.para):g.gap?q[0].split('___')[0]:q[0]}${g.gap?html`<${GapIn} id="dr-gap" val=${val} set=${set} res=${!!res} ok=${ok} answer=${q[1][0]}/>${q[0].split('___')[1]||''}`:null}</span></div>
@@ -4370,7 +4388,7 @@ function Drill({st,update,onExit,type}){ const [tapD,popD]=useWordTap({st,update
   const start=t=>{ SFX('pop'); setK(t); setItems(pickDrill(t,st)); setI(0); setVal(null); setRes(false); setScore(0); setDone(false); window.scrollTo({top:0}); W('react','happy'); W('say','5 минут — и ты сильнее в «'+QT_NAMES[t]+'»!',0,true); };
   const qt=st.qtypes||{};
   if(!k) return html`<section className="mk-sec"><div className="sess-top"><${ExitBtn} onExit=${onExit}/><div className="gm-h"><b>Быстрая тренировка</b><span className="muted">8 вопросов одного типа · ≈ 5 минут</span></div></div>
-    <p className="hint-line">Выбери тип вопросов. Каждый вопрос — с нужным абзацем или кусочком записи, сразу видно, где был ответ.</p>
+    <p className="hint-line">Выбери тип вопросов. К каждому вопросу показан фрагмент текста или записи с ответом.</p>
     <div className="dr-types">${DRILL_TYPES.map(t=>{ const v=qt[t], pc=v&&v[1]?Math.round(v[0]/v[1]*100):null, n=(drillPool()[t]||[]).length;
       return html`<button key=${t} className=${'dr-type'+(pc!=null&&pc<60?' weak':'')} id=${'dr-'+t} onClick=${()=>start(t)}><b>${QT_NAMES[t]}</b><small>${t.endsWith('L')?'Listening':'Reading'} · ${n} вопросов в банке</small><span>${pc!=null?pc+'%':'—'}</span></button>`; })}</div></section>`;
   const x=items[i];
@@ -4406,7 +4424,7 @@ function IeltsReading({m,st,update,onExit,onNext,nextName}){
   const showEv=e=>{ SFX('tap'); setHl(e); setPi(e.pi); setPane('text'); setTimeout(()=>{ const el=document.getElementById('rp-'+e.para); if(el) el.scrollIntoView({block:'center',behavior:'smooth'}); },80); };
   const ansText=(it,v)=>{ const {g,q}=it; if(v==null||v==='') return null; if(g.gap) return v; if(g.heads) return g.opts[v]; if(g.pm) return pmOpts(m.reading[it.pi])[v]; if(g.box) return g.box[v]; if(g.opts) return g.opts[v]; return q[1][v]; };
   const corrText=it=>{ const {g,q}=it; if(g.gap) return q[1][0]; if(g.heads) return g.opts[q[1]]; if(g.pm) return pmOpts(m.reading[it.pi])[q[1]]; if(g.box) return g.box[q[1]]; if(g.opts) return g.opts[q[1]]; return q[1][q[2]]; };
-  const finish=()=>{ const raw=items.filter(it=>rdOk(it,ans[it.n])).length, band=band40(Math.round(raw/items.length*40));
+  const finish=()=>{ const raw=items.filter(it=>rdOk(it,ans[it.n])).length, band=band40R(Math.round(raw/items.length*40));
     const qt=tally(items.map(it=>[rdType(it.g),rdOk(it,ans[it.n])])); addQt(update,qt);
     const tr=trW.current.size; clrA(); setRes({raw,band,qt,tr}); setConfirm(false); saveMock(update,m.id,'R',{raw,raw40:raw,band,...(tr?{tr}:{})},20); window.scrollTo({top:0});
     if(band>=7){ SFX('fanfare'); FX('rain',120); W('react','cheer'); W('say','Reading '+fmtB(band)+'! Сильно!',0,true); } else { SFX('pop'); W('react','encourage'); W('say','Reading '+fmtB(band)+'. Смотри разбор ошибок.',0,true); } };
@@ -4422,7 +4440,7 @@ function IeltsReading({m,st,update,onExit,onNext,nextName}){
     <div className="mk-tabs" role="tablist">${m.reading.map((p,k)=>html`<button key=${k} role="tab" aria-selected=${k===pi} onClick=${()=>{ SFX('tap'); setPi(k); window.scrollTo({top:0}); }}>Passage ${k+1}</button>`)}</div>
     <div className="mk-pane-sw" role="tablist"><button role="tab" aria-selected=${pane==='text'} onClick=${()=>setPane('text')}>Текст</button><button role="tab" aria-selected=${pane==='q'} id="rd-pane-q" onClick=${()=>setPane('q')}>Вопросы ${r0}–${r1}</button></div>
     <div className=${'mk-split pane-'+pane}>
-    <article className="mk-paper mk-passage wt-on" key=${'p'+pi} onClick=${tapR}><span className="phase">Reading Passage ${pi+1}</span>${!res?html`<p className="wt-hint muted" id="rd-trhint">${trN?'Переводчик включён · '+trN+' '+plural(trN,'слово','слова','слов')+' — это будет видно в результате':'Незнакомое слово? Нажми на него — предложу переводчик'}</p>`:null}${res?html`<p className="wt-hint">Нажми на незнакомое слово — добавишь его в «Мои слова»</p>`:null}<h3>${P.title}</h3>
+    <article className="mk-paper mk-passage wt-on" key=${'p'+pi} onClick=${tapR}><span className="phase">Reading Passage ${pi+1}</span>${!res?html`<p className="wt-hint muted" id="rd-trhint">${trN?'Переводчик включён · '+trN+' '+plural(trN,'слово','слова','слов')+' — это будет видно в результате':'Нажми на незнакомое слово, чтобы открыть переводчик'}</p>`:null}${res?html`<p className="wt-hint">Нажми на незнакомое слово — добавишь его в «Мои слова»</p>`:null}<h3>${P.title}</h3>
       <p className="mk-ins">You should spend about 20 minutes on Questions ${r0}–${r1}, which are based on Reading Passage ${pi+1}.</p>
       ${P.paras.map((t,k)=>html`<p key=${k} id=${'rp-'+k} className=${hl&&hl.pi===pi&&hl.para===k?'ev-para':''}><b className="mk-pl">${String.fromCharCode(65+k)}</b>${hl&&hl.pi===pi&&hl.para===k&&!hl.whole?evSplit(t).map((s,j)=>j>=hl.sent&&j<hl.sent+(hl.span||1)?html`<mark key=${j} className="ev-mark">${s} </mark>`:s+' '):t}</p>`)}</article>
     <div className="mk-qcol">
@@ -4514,7 +4532,7 @@ function IeltsWriting({m,update,onExit,onNext,nextName}){
         <div className="mk-wc"><span className=${wc>=min?'ok':''}>${wc} / ${min} слов</span><small className="muted">Проверка орфографии выключена, как на экзамене</small></div></div>
       <div className="mk-foot"><button className="btn wide" id="wr-submit" disabled=${wcount(txt.t1)+wcount(txt.t2)<20} onClick=${()=>{ SFX('pop'); submit(); }}>Сдать работу</button></div>`
     :html`${fb[tab]?html`<${Feedback} fb=${fb[tab]} keys=${['ta','cc','lr','gra']}/>`
-        :busy[tab]?html`<div className="mk-fb wait" role="status"><span className="mk-spin" aria-hidden="true"></span>Ворди и ИИ-экзаменатор проверяют работу… обычно до минуты.</div>`
+        :busy[tab]?html`<div className="mk-fb wait" role="status"><span className="mk-spin" aria-hidden="true"></span>Работа проверяется… обычно до минуты.</div>`
         :ai&&wc>=20?html`<div className="mk-fb">${err[tab]?html`<p className="mk-err">${err[tab]}</p>`:null}<button className="btn" id=${'wr-check-'+tab} onClick=${()=>check(tab)}>${MI.spark()} ${err[tab]?'Попробовать снова':'Проверить с ИИ'}</button></div>`
         :html`<div className="mk-fb"><p className="mk-err">${ai===undefined?'Подключаем проверку…':wc<20?'Ответ слишком короткий для проверки.':(window.__wordyKid?'Проверка с помощью ИИ доступна с 13 лет.':'Проверка ИИ сейчас недоступна.')+' Пока сверься с образцом и чек-листом.'}</p></div>`}
       <${UpgradeBox} key=${'up'+tab} task=${tab} T=${T} text=${txt[tab]} ai=${ai}/>
@@ -4589,7 +4607,7 @@ async function clipsToWav(blobs,maxSec){ if(!blobs||!blobs.length) return null; 
    - Browser recognition gives live text and pause timing. Chrome often stops it on its own after a silence, so it is restarted until the learner presses «Стоп».
    - The voice is recorded at the same time. If recognition gave no text (unsupported browser, blocked service, busy microphone),
      Gemini transcribes the recording instead, keeping the learner's own mistakes. */
-const TRANSCRIBE=__WD[1282];
+const TRANSCRIBE=__WD[1192];
 function useDictation(onText,onMetrics,onAudio,ai){
   const canAI=!!(CAN_REC&&ai&&ai.gemini);
   const rec=useRef(null), [on,setOn]=useState(false), [srFail,setSrFail]=useState(!SR); const cb=useRef(onText); cb.current=onText; const mcb=useRef(onMetrics); mcb.current=onMetrics;
@@ -4651,7 +4669,7 @@ function AnswerBox({id,val,set,running,onMetrics,met,onRec,onAudio}){
   return html`<div className="mk-ansbox">
     ${!d.fail?html`<button className=${'btn'+(d.on?' danger':'')} id=${id+'-mic'} onClick=${()=>{ SFX('tap'); d.on?d.stop():d.start(); }}>${MI.mic()} ${d.on?'Стоп':'Ответить голосом'}</button>${d.on?html`<span className="mk-rec" aria-live="polite">● запись</span>`:null}${d.busyT?html`<span className="mk-rec mk-tr" role="status"><span className="mk-spin" aria-hidden="true"></span> Ворди расшифровывает запись…</span>`:null}${d.terr?html`<small className="mk-err">${d.terr}</small>`:null}`
       :html`<small className="muted">Микрофон недоступен в этом окне — напечатай ответ так, как сказал бы его вслух.</small>`}
-    <textarea id=${id} data-perch="exam" className="mk-text small" value=${val||''} onChange=${e=>set(e.target.value)} placeholder=${d.fail?'Твой ответ…':'Здесь появится распознанный текст — можно поправить'} aria-label="Ответ"></textarea>${met&&!d.on?html`<${FluChips} x=${met}/>`:null}</div>`; }
+    <textarea id=${id} data-perch="exam" className="mk-text small" value=${val||''} onChange=${e=>set(e.target.value)} placeholder=${d.fail?'Твой ответ…':'Здесь появится распознанный текст, его можно исправить'} aria-label="Ответ"></textarea>${met&&!d.on?html`<${FluChips} x=${met}/>`:null}</div>`; }
 /* ---------- IELTS Speaking — full 11–14 minute format with recorded examiner ---------- */
 const djb=s=>{ let x=5381; for(const c of String(s)) x=((x*33)^c.charCodeAt(0))>>>0; return x.toString(36); };
 const EXAMINERS={ielts1:['bf_emma','Emma'],ielts2:['bm_george','George'],ielts3:['bf_isabella','Isabella'],ielts4:['bm_lewis','Lewis'],ielts5:['bf_alice','Alice'],
@@ -4701,7 +4719,7 @@ function IeltsSpeaking({m,st,update,onExit,onNext,nextName}){
   const qSteps=steps.filter(s=>s.k!=='end');
   if(i<0) return html`<section className="mk-sec"><div className="sess-top"><${ExitBtn} onExit=${onExit}/><div className="gm-h"><b>Speaking</b><span className="muted">${m.title}</span></div></div>
     <div className="mk-res mk-start enter" data-perch="card"><span className="phase">Speaking · 11–14 минут</span><h3>Собеседование с экзаменатором</h3>
-      <p>Сегодня экзаменатор — Ворди: очки, галстук, всё серьёзно. Он задаёт вопросы голосом (${examinerOf(m)[1]}) строго по формату настоящего IELTS и кивает, пока ты отвечаешь.</p>
+      <p>Экзаменатор — Ворди. Он задаёт вопросы голосом (${examinerOf(m)[1]}) строго по формату настоящего IELTS и кивает, пока ты отвечаешь.</p>
       <ul className="mk-rules"><li><b>Part 1</b> · 4–5 минут: вопросы о тебе и привычных темах</li><li><b>Part 2</b> · 3–4 минуты: карточка, 1 минута на подготовку, 2 минуты монолога</li><li><b>Part 3</b> · 4–5 минут: обсуждение общих вопросов</li></ul>
       <button className="btn wide" id="sp-start" onClick=${()=>{ SFX('pop'); setI(0); }}>${MI.mic()} Начать Speaking</button></div></section>`;
   return html`<section className="mk-sec">
@@ -4720,7 +4738,7 @@ function IeltsSpeaking({m,st,update,onExit,onNext,nextName}){
         :html`${notes?html`<div className="mk-notes"><b>Твои заметки:</b> ${notes}</div>`:null}<${AnswerBox} id="sp-p2" val=${ans.p2} set=${v=>setAns(a=>({...a,p2:v}))} running=${!p2over} onMetrics=${metFor('p2')} met=${flu.p2} onRec=${setRec} onAudio=${audFor('p2')}/>
           <div className="mk-foot"><button className="btn wide" id="sp-next2" onClick=${next}>${p2over?'Дальше':'Закончить монолог'}</button></div>`}`:null}
     ${S.k==='end'?html`<div className="mk-res enter" data-perch="card"><span className="phase">Speaking</span>${fb?html`<span className="mk-big">${fmtB(fb.band)}</span>`:html`<h3>Тест окончен!</h3>`}
-        <p>${said?wcount(said)+' слов в ответах':'Ответов нет — пройди тест ещё раз и отвечай вслух или текстом.'}</p></div>
+        <p>${said?wcount(said)+' слов в ответах':'Ответов нет. Пройди тест ещё раз и ответь голосом или текстом.'}</p></div>
       <${FluPanel} s=${fluSummary(flu,ans)}/>
       <div className="mk-fb"><b>Произношение</b><p className="muted">${fb&&fb.crit.pr!=null?'ИИ послушал запись твоего голоса — оценка и слова для работы ниже, в разборе.':ai&&ai.gemini&&Object.keys(clips).length?'ИИ послушает запись твоего голоса (Part 2) и оценит произношение вместе с остальным.':'Произношение оценивается по записи голоса: отвечай через кнопку «Ответить голосом».'} Потренируй трудные для русскоговорящих звуки в тренажёре: Ворди покажет, какие слова распознавание не поняло.</p><button className="btn small ghost" id="sp-pron" onClick=${()=>{ onExit(); setTimeout(()=>window.dispatchEvent(new CustomEvent('wordy:open',{detail:{kind:'pron'}})),50); }}>${MI.mic()} Открыть тренажёр</button></div>
       ${fb?html`<${Feedback} fb=${fb} keys=${fb.keys||['fc','lr','gra']}/>`:busy?html`<div className="mk-fb wait" role="status"><span className="mk-spin" aria-hidden="true"></span>ИИ-экзаменатор оценивает твои ответы… обычно до 10 секунд</div>`
@@ -4732,7 +4750,7 @@ function IeltsSpeaking({m,st,update,onExit,onNext,nextName}){
 }
 
 /* ---------- pronunciation trainer: read a sentence aloud, the recogniser shows which words it understood ---------- */
-const PRON=__WD[1283];
+const PRON=__WD[1193];
 const PRON_GROUPS=[['all','Все'],['th','TH'],['w','W / V'],['vowel','Гласные'],['final','Конечные звуки'],['ed','-ed'],['stress','Ударение'],['ielts','Фразы IELTS']];
 const prNorm=s=>String(s).toLowerCase().replace(/[^a-z0-9'\s]/g,' ').split(/\s+/).filter(Boolean);
 function prAlign(target,heard){ const a=prNorm(target), b=prNorm(heard), n=a.length, m=b.length, L=[...Array(n+1)].map(()=>Array(m+1).fill(0));
@@ -4780,10 +4798,10 @@ function PronDrill({update,onExit,st}){ const [grp,setGrp]=useState('all'), [k,s
       ${fail?html`<p className="mk-err">Микрофон или распознавание речи недоступны в этом окне. Открой приложение в Chrome или Safari и разреши доступ к микрофону.</p>`:null}
     </article>
     <div className="actions"><button className="btn ghost" onClick=${()=>next(-1)}>‹ Назад</button><button className="btn" id="pr-next" onClick=${()=>next(1)}>Следующая фраза ›</button></div>
-    <p className="mk-note">Как это работает: распознавание речи записывает то, что услышало. Красные слова оно не узнало — скорее всего, их стоит произнести чётче. «Разбор от ИИ» слушает саму запись голоса и подсказывает, какие звуки поправить. Это тренировка, а не оценка экзаменатора.</p>
+    <p className="mk-note">Красным отмечены слова, которые распознавание не узнало, — их стоит произнести чётче. «Разбор от ИИ» анализирует саму запись и указывает, какие звуки поправить. Это тренировка, а не экзаменационная оценка.</p>
   </section>`; }
 /* ---------- Speaking Part 2 bank: popular cue cards with Band 7+ sample answers and a timed practice ---------- */
-const P2_BANK=__WD[1284];
+const P2_BANK=__WD[1194];
 function P2Bank({st,update,onExit}){ const ai=useSample(); const [k,setK]=useState(null), [ph,setPh]=useState('card'), [ans,setAns]=useState(''), [met,setMet]=useState(null), [fb,setFb]=useState(null), [busy,setBusy]=useState(false), [err,setErr]=useState(null), [showS,setShowS]=useState(false), [rec,setRec]=useState(false), [clips,setClips]=useState([]);
   const c=P2_BANK.find(x=>x.id===k), done=st.p2done||{};
   const tl=useCountdown(ph==='prep'?60:ph==='talk'?120:0,()=>{ if(ph==='prep'){ SFX('pop'); setPh('talk'); W('say','Время! Говори 1–2 минуты.',0,true); } else if(ph==='talk'){ SFX('pop'); setPh('done'); W('say','Две минуты прошли.',0,true); } },ph==='prep'||ph==='talk',k+ph);
@@ -4842,8 +4860,10 @@ function SatRunner({m,scope,st,update,onExit}){
   const secs=scope==='full'?['rw','math']:[scope];
   const [stage,setStage]=useState({sec:0,mod:1}), [log,setLog]=useState({}), [res,setRes]=useState(null), [brk,setBrk]=useState(null);
   const sec=secs[stage.sec], data=m[sec];
-  const mins={rw:15,math:17}, names={rw:'Reading & Writing',math:'Math'};
-  const onM1=a=>{ const c=data.m1.filter((q,k)=>satOk(q,a[k])).length, hard=c>=(sec==='rw'?8:7);
+  const names={rw:'Reading & Writing',math:'Math'};
+  /* the exam's pace: 32 min for 27 R&W questions, 35 min for 22 math questions */
+  const minsFor=(s,n)=>Math.max(5,Math.round(s==='rw'?n*32/27:n*35/22));
+  const onM1=a=>{ const c=data.m1.filter((q,k)=>satOk(q,a[k])).length, hard=c>=Math.ceil(data.m1.length*(sec==='rw'?0.63:0.6));
     setLog(l=>({...l,[sec]:{m1:a,c1:c,hard}})); setBrk({msg:'Модуль 1 сдан. Второй модуль подобран по твоему результату.',to:{sec:stage.sec,mod:2}}); W('react','happy'); W('say','Модуль 1 готов! Дальше — модуль 2.',0,true); window.scrollTo({top:0}); };
   const onM2=a=>{ const L=log[sec], items=L.hard?data.hard:data.easy, c2=items.filter((q,k)=>satOk(q,a[k])).length, n=data.m1.length+items.length;
     const score=satScore(L.c1,c2,L.hard,n), nl={...log,[sec]:{...L,m2:a,c2,score}}; setLog(nl);
@@ -4855,10 +4875,10 @@ function SatRunner({m,scope,st,update,onExit}){
     W('say',out.total!=null?'Примерно '+out.total+'! Смотри разбор ошибок.':'Готово! Смотри разбор.',0,true); };
   if(res) return html`<${SatResult} m=${m} res=${res} log=${log} secs=${secs} onExit=${onExit}/>`;
   if(brk) return html`<section className="mk-sec"><div className="mk-res enter" data-perch="card"><span className="phase">${names[sec]}</span><h3>${brk.msg}</h3>
-      ${brk.pause?html`<p>Можно размяться и выпить воды. Когда будешь готов — начинай Math.</p>`:html`<p>Таймер нового модуля запустится сразу.</p>`}
+      ${brk.pause?html`<p>Перерыв. Когда будешь готов, начни модуль Math.</p>`:html`<p>Таймер нового модуля запустится сразу.</p>`}
       <button className="btn wide" id="sat-continue" onClick=${()=>{ SFX('pop'); setStage(brk.to); setBrk(null); window.scrollTo({top:0}); }}>${brk.pause?'Начать Math':'Начать модуль 2'}</button></div></section>`;
   const L=log[sec]; const items=stage.mod===1?data.m1:(L.hard?data.hard:data.easy);
-  return html`<${SatModule} key=${sec+stage.mod} title=${names[sec]+' · модуль '+stage.mod} items=${items} minutes=${mins[sec]} calc=${sec==='math'} st=${st} update=${update} onTr=${onTr} trN=${trN} onExit=${onExit} onSubmit=${stage.mod===1?onM1:onM2}/>`;
+  return html`<${SatModule} key=${sec+stage.mod} title=${names[sec]+' · модуль '+stage.mod} items=${items} minutes=${minsFor(sec,items.length)} calc=${sec==='math'} st=${st} update=${update} onTr=${onTr} trN=${trN} onExit=${onExit} onSubmit=${stage.mod===1?onM1:onM2}/>`;
 }
 function SatResult({m,res,log,secs,onExit}){
   const [open,setOpen]=useState(null);
@@ -4876,10 +4896,19 @@ function SatResult({m,res,log,secs,onExit}){
     <div className="actions"><button className="btn ghost" onClick=${onExit}>К тестам</button><button className="btn" onClick=${onExit}>Готово</button></div>
   </section>`;
 }
+
+/* Test 1 grows to full length (27 + 22 per module): new questions join each module, R&W is ordered by question type as on the exam */
+(()=>{ const m=SAT_MOCKS.find(x=>x.id==='sat1'), add={"rw": {"m1": [{"t": "Words in Context", "p": "The architect's design for the new train station was intentionally ______: its glass walls and open hall allow travelers to see the platforms, the city skyline, and the sky from almost anywhere inside.", "q": "Which choice completes the text with the most logical and precise word or phrase?", "o": ["transparent", "ornate", "secluded", "cramped"], "a": 0, "e": "Стеклянные стены, всё видно отовсюду — дизайн прозрачный, открытый (transparent)."}, {"t": "Words in Context", "p": "Although the two species of finch look nearly identical, their songs are ______: researchers can tell them apart within seconds simply by listening.", "q": "Which choice completes the text with the most logical and precise word or phrase?", "o": ["distinct", "faint", "borrowed", "repetitive"], "a": 0, "e": "Внешне похожи, но по песне различимы за секунды — песни отчётливо разные (distinct)."}, {"t": "Text Structure and Purpose", "p": "The following text is from Jack London's 1903 novel The Call of the Wild. Buck, a dog, has been taken to the cold Yukon.\nHe had been suddenly jerked from the heart of civilization and flung into the heart of things primordial. No lazy, sun-kissed life was this, with nothing to do but loaf and be bored. Here was neither peace, nor rest, nor a moment's safety.", "q": "In the text, what is the main effect of the sentence \"No lazy, sun-kissed life was this, with nothing to do but loaf and be bored\"?", "o": ["It emphasizes how harsh Buck's new surroundings are compared with his comfortable past.", "It suggests that Buck preferred being bored to being safe.", "It explains how Buck traveled to the Yukon.", "It describes Buck's physical appearance."], "a": 0, "e": "Противопоставление ленивой солнечной жизни и мира без покоя и безопасности подчёркивает суровость новых условий."}, {"t": "Cross-Text Connections", "p": "Text 1\nSome urban planners argue that building more highway lanes is the most effective way to reduce traffic congestion, since it increases the number of cars a road can carry.\nText 2\nStudies of U.S. cities have found that when highway capacity increases, the number of miles driven tends to rise by nearly the same proportion within a few years. This pattern, called induced demand, means that new lanes often fill up quickly.", "q": "Based on the texts, how would the authors of the studies in Text 2 most likely respond to the planners in Text 1?", "o": ["They would argue that adding lanes may not reduce congestion for long because it encourages more driving.", "They would agree that new lanes permanently eliminate traffic.", "They would claim that highways carry fewer cars after they are widened.", "They would say that congestion has nothing to do with the number of cars."], "a": 0, "e": "Текст 2: новые полосы быстро заполняются из-за роста поездок. Значит, расширение не снимает пробки надолго."}, {"t": "Central Ideas", "p": "Lichens look like single organisms, but each is actually a partnership between a fungus and an alga or bacterium. The fungus provides structure and protection, while its partner produces food through photosynthesis. Together, they can survive on bare rock, tree bark, and even in Antarctica—places where neither could live alone.", "q": "Which choice best states the main idea of the text?", "o": ["Lichens are partnerships that allow two different organisms to survive in places neither could inhabit alone.", "Lichens are a type of plant found only in Antarctica.", "Fungi are more important than algae in lichens.", "Lichens damage the rocks and trees they grow on."], "a": 0, "e": "Главное: лишайник — союз гриба и водоросли, позволяющий выживать там, где по отдельности нельзя."}, {"t": "Command of Evidence", "p": "A researcher hypothesizes that playing a musical instrument in childhood improves verbal memory later in life.", "q": "Which finding, if true, would most directly support the hypothesis?", "o": ["Adults who had played an instrument for several years as children recalled more words from a list than adults with similar backgrounds who had not.", "Children who play instruments often listen to music at home.", "Many famous writers did not play musical instruments.", "Adults who play instruments earn higher salaries."], "a": 0, "e": "Гипотеза — о вербальной памяти взрослых, игравших в детстве. Прямое подтверждение: такие взрослые запоминают больше слов, чем похожие люди без музыки."}, {"t": "Command of Evidence (Data)", "p": "Average monthly rainfall in a coastal town (mm)\nMonth · 2022 · 2023\nJune · 42 · 18\nJuly · 35 · 12\nAugust · 40 · 15\nA student claims that the summer of 2023 was much drier in the town than the summer of 2022.", "q": "Which choice most effectively uses data from the table to support the student's claim?", "o": ["In each summer month, rainfall in 2023 was less than half of the rainfall in 2022.", "July 2022 had 35 mm of rain.", "August was the wettest month of 2022.", "Rainfall in June 2023 was 18 mm."], "a": 0, "e": "18 < 21, 12 < 17.5, 15 < 20: каждый летний месяц 2023 года — меньше половины 2022-го. Это сравнивает два лета."}, {"t": "Inferences", "p": "Researchers placed identical bird feeders in two parks. In one park, feeders were near tall shrubs; in the other, they were in open lawns far from cover. Small songbirds visited the shrub-side feeders far more often, even though hawks were seen equally often in both parks. This suggests that ______", "q": "Which choice most logically completes the text?", "o": ["songbirds may prefer feeding sites where they can quickly hide from predators.", "hawks prefer parks with tall shrubs.", "songbirds cannot see feeders on open lawns.", "the food in the open-lawn feeders was different."], "a": 0, "e": "Корм одинаковый, ястребов поровну, но птицы выбирают кормушки у кустов — вероятно, там легче спрятаться."}, {"t": "Boundaries", "p": "Mount Everest's height is usually given as 8,849 ______ however, the mountain is still rising by a few millimeters each year.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["meters;", "meters,", "meters", "meters:"], "a": 0, "e": "Перед however, соединяющим два самостоятельных предложения, ставится точка с запятой."}, {"t": "Boundaries", "p": "The novel's ______ an elderly lighthouse keeper named Elias, narrates the story from his small island off the coast of Maine.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["protagonist,", "protagonist", "protagonist;", "protagonist:"], "a": 0, "e": "«an elderly lighthouse keeper named Elias» — вставка-приложение, она выделяется запятыми с двух сторон."}, {"t": "Form, Structure, and Sense", "p": "The scientists who discovered the new species of frog in the Andes ______ named it after a local village.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["have", "has", "is", "was"], "a": 0, "e": "Подлежащее — scientists (множественное число), придаточное «who discovered…» его не меняет: have."}, {"t": "Form, Structure, and Sense", "p": "Unlike the paintings of her contemporaries, ______", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["Georgia O'Keeffe's paintings often showed flowers at an enormous scale.", "Georgia O'Keeffe often painted flowers at an enormous scale.", "flowers were often painted at an enormous scale by Georgia O'Keeffe.", "an enormous scale was often used for flowers by Georgia O'Keeffe."], "a": 0, "e": "Сравнивать нужно картины с картинами: «Unlike the paintings of her contemporaries, O'Keeffe's paintings…»."}, {"t": "Form, Structure, and Sense", "p": "In 1969, the Apollo 11 astronauts left a panel of small reflectors on the Moon; scientists still bounce lasers off ______ to measure the distance between Earth and the Moon.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["it", "them", "those", "these"], "a": 0, "e": "Панель одна (a panel), значит, местоимение единственного числа: it."}, {"t": "Transitions", "p": "Saturn's rings look solid from Earth. ______ they are made of billions of separate pieces of ice and rock, ranging from tiny grains to chunks as large as houses.", "q": "Which choice completes the text with the most logical transition?", "o": ["In reality,", "Likewise,", "For this reason,", "Additionally,"], "a": 0, "e": "Видимость (кажутся сплошными) противопоставляется реальности: In reality."}, {"t": "Rhetorical Synthesis", "p": "While researching a topic, a student has taken the following notes:\n• Hedy Lamarr was a famous Hollywood actress in the 1940s.\n• During World War II, she co-invented a frequency-hopping radio system.\n• The system was designed to keep enemies from jamming torpedo signals.\n• Similar technology is used today in Wi-Fi and Bluetooth.", "q": "The student wants to emphasize the lasting importance of Lamarr's invention. Which choice most effectively uses relevant information from the notes to accomplish this goal?", "o": ["Technology similar to the frequency-hopping system Hedy Lamarr co-invented during World War II is used today in Wi-Fi and Bluetooth.", "Hedy Lamarr was a famous Hollywood actress in the 1940s.", "During World War II, Hedy Lamarr co-invented a radio system.", "Lamarr's system was designed to keep enemies from jamming torpedo signals."], "a": 0, "e": "Подчеркнуть долгосрочное значение — показать, что похожая технология работает сегодня (Wi-Fi, Bluetooth)."}], "hard": [{"t": "Words in Context", "p": "The professor's lectures were known for their ______: in a single hour she might move from Renaissance painting to quantum physics to medieval trade routes, connecting them all.", "q": "Which choice completes the text with the most logical and precise word or phrase?", "o": ["breadth", "brevity", "monotony", "obscurity"], "a": 0, "e": "За час — от живописи до физики и торговли: широта охвата, breadth."}, {"t": "Text Structure and Purpose", "p": "Conventional wisdom holds that the invention of the printing press in the 1450s immediately transformed European society. Historians now emphasize that the transformation was gradual. For decades, printed books were expensive, literacy rates were low, and many readers continued to prefer handwritten manuscripts, which they considered more beautiful and prestigious.", "q": "Which choice best describes the overall structure of the text?", "o": ["It presents a widely held view and then qualifies it with historical evidence.", "It describes an invention and then lists its inventors.", "It compares two inventions and argues that one was more important.", "It recounts a historian's career in chronological order."], "a": 0, "e": "Сначала распространённое мнение (сразу изменило общество), затем уточнение историков с доводами (дорогие книги, неграмотность, любовь к рукописям)."}, {"t": "Central Ideas", "p": "For years, scientists believed that the brain stops producing new neurons in adulthood. Studies in the late 1990s challenged this view by detecting new neurons forming in the hippocampus, a region involved in memory, in adult humans. More recent research has produced conflicting results, however, and the extent of adult neurogenesis in humans remains debated.", "q": "Which choice best states the main idea of the text?", "o": ["Whether adult human brains produce significant numbers of new neurons is still an open scientific question.", "Scientists have proven that adult brains produce many new neurons.", "The hippocampus is not involved in memory.", "Research on neurons ended in the late 1990s."], "a": 0, "e": "Текст заканчивается тем, что вопрос остаётся спорным. Главная мысль — вопрос открыт; «доказано» противоречит тексту."}, {"t": "Central Ideas", "p": "The following text is from Kate Chopin's 1894 story \"The Story of an Hour.\" Mrs. Mallard has just learned of her husband's death.\nShe could see in the open square before her house the tops of trees that were all aquiver with the new spring life. The delicious breath of rain was in the air.", "q": "Based on the text, what is most notable about the scene Mrs. Mallard observes?", "o": ["It is full of signs of renewal and life, contrasting with the news she has just received.", "It is dark and gloomy, matching her grief.", "It shows her husband returning home.", "It describes a crowded and noisy street."], "a": 0, "e": "Весенняя жизнь, «восхитительное дыхание дождя» — образы обновления, контрастирующие с вестью о смерти мужа."}, {"t": "Command of Evidence", "p": "Economists studying a city's new tax on sugary drinks hypothesized that the tax reduced residents' consumption of such drinks rather than simply shifting purchases to stores just outside the city limits.", "q": "Which finding, if true, would most strongly support the economists' hypothesis?", "o": ["Sales of sugary drinks fell sharply inside the city, while sales in nearby stores outside the city rose only slightly.", "Sales of sugary drinks fell inside the city.", "Stores outside the city sold more sugary drinks after the tax.", "Residents said in surveys that they disliked the tax."], "a": 0, "e": "Нужно показать, что потребление реально упало, а не переместилось за город. Продажи в городе резко упали, а за городом выросли лишь немного — это и подтверждает."}, {"t": "Command of Evidence (Data)", "p": "Percentage of adults in four countries who reported reading at least one book in the past year\nCountry · 2010 · 2020\nCountry W · 74% · 71%\nCountry X · 58% · 66%\nCountry Y · 81% · 80%\nCountry Z · 62% · 51%\nA researcher claims that reading rates changed in different directions in different countries, with the largest change being a decline.", "q": "Which choice best describes data from the table that support the researcher's claim?", "o": ["Rates rose in Country X but fell in Countries W, Y, and Z, and the largest change was Country Z's drop of 11 points.", "Country Y had the highest reading rate in both years.", "Rates fell in Country W from 74% to 71%.", "Country X's rate rose by 8 points."], "a": 0, "e": "Нужны обе части: изменения в разные стороны (X вырос, остальные упали) и самое большое изменение — спад (Z: −11, больше, чем рост X на 8). Это только первый вариант."}, {"t": "Inferences", "p": "Coffee plants originated in the cool highland forests of Ethiopia. Researchers growing several wild coffee species found that most produced far fewer beans when average temperatures rose by 2°C. Climate models predict that by 2050, temperatures in many current coffee-growing regions will rise by at least that much. If the models are accurate, ______", "q": "Which choice most logically completes the text?", "o": ["coffee production in many of these regions may decline unless growers adapt.", "coffee plants will grow better in warmer regions.", "Ethiopia will stop growing coffee entirely.", "temperature has no effect on coffee yields."], "a": 0, "e": "При +2°C урожай падает, и модели предсказывают именно такое потепление. Вывод: производство кофе может сократиться, если не адаптироваться."}, {"t": "Boundaries", "p": "The town's oldest building, a stone ______ was converted into a public library in 1998.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["mill built in 1742,", "mill, built in 1742", "mill built in 1742", "mill; built in 1742,"], "a": 0, "e": "«a stone mill built in 1742» — приложение, оно закрывается запятой (открывающая стоит после building)."}, {"t": "Boundaries", "p": "Three factors made the expedition ______ unpredictable weather, a shortage of supplies, and the illness of its leader.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["difficult:", "difficult;", "difficult,", "difficult, these were"], "a": 0, "e": "Список раскрывает «три фактора» — после полного предложения ставится двоеточие."}, {"t": "Boundaries", "p": "The poet wrote most of her work at night, when the house was ______ she often slept until noon.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["quiet, as a result,", "quiet; as a result,", "quiet, as a result", "quiet as a result,"], "a": 1, "e": "Два самостоятельных предложения с вводным as a result: точка с запятой перед ним и запятая после."}, {"t": "Form, Structure, and Sense", "p": "The measurements taken by the two satellites ______ that the ice sheet is losing mass faster than scientists had predicted.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["show", "shows", "has shown", "is showing"], "a": 0, "e": "Подлежащее — measurements (множественное число), «taken by the two satellites» его не меняет. Нужно show."}, {"t": "Form, Structure, and Sense", "p": "If the bridge's engineers ______ the cracks earlier, the expensive repairs might have been avoided.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["had detected", "detected", "have detected", "would detect"], "a": 0, "e": "Условие о прошлом (третий тип): If + had detected, … might have been avoided."}, {"t": "Form, Structure, and Sense", "p": "Among the most influential economists of the twentieth century ______ John Maynard Keynes, whose ideas shaped government policy for decades.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["was", "were", "have been", "are being"], "a": 0, "e": "Инверсия: подлежащее стоит после глагола — John Maynard Keynes (единственное число). Нужно was."}, {"t": "Transitions", "p": "The city's first subway line, opened in 1904, carried 150,000 passengers on its opening day. ______ ridership grew rapidly: within two decades, the system carried more than two million riders daily.", "q": "Which choice completes the text with the most logical transition?", "o": ["From there,", "By contrast,", "Nevertheless,", "For example,"], "a": 0, "e": "После первого дня рассказ продолжается во времени: «с тех пор / дальше» — From there. Противопоставления или примера здесь нет."}, {"t": "Rhetorical Synthesis", "p": "While researching a topic, a student has taken the following notes:\n• Kintsugi is a Japanese technique for repairing broken pottery.\n• Cracks are filled with lacquer mixed with powdered gold.\n• The repair makes the damage more visible, not less.\n• The practice reflects the idea that an object's history adds to its beauty.", "q": "The student wants to explain the philosophy behind kintsugi. Which choice most effectively uses relevant information from the notes to accomplish this goal?", "o": ["By filling cracks with gold-dusted lacquer that highlights the damage, kintsugi reflects the idea that an object's history adds to its beauty.", "Kintsugi is a Japanese technique for repairing broken pottery.", "In kintsugi, cracks are filled with lacquer mixed with powdered gold.", "Kintsugi is a technique from Japan that uses lacquer."], "a": 0, "e": "Цель — объяснить философию. Только первый вариант связывает приём (золото подчёркивает трещины) с идеей ценности истории предмета."}], "easy": [{"t": "Words in Context", "p": "The puppy was so ______ that it tried to chew every shoe, cable, and pillow in the house.", "q": "Which choice completes the text with the most logical and precise word or phrase?", "o": ["curious", "sleepy", "quiet", "polite"], "a": 0, "e": "Щенок пытается всё попробовать на зуб — любопытный (curious)."}, {"t": "Text Structure and Purpose", "p": "Many people think of deserts as lifeless. However, the Sonoran Desert in North America is home to more than 2,000 species of plants, as well as coyotes, owls, lizards, and tortoises.", "q": "Which choice best describes the main purpose of the text?", "o": ["To challenge a common idea by giving evidence of life in a desert", "To explain how deserts are formed", "To describe the weather in the Sonoran Desert", "To argue that deserts should be protected"], "a": 0, "e": "Сначала распространённое мнение (пустыни безжизненны), затем факты о богатой жизни — текст оспаривает это мнение."}, {"t": "Cross-Text Connections", "p": "Text 1\nSchool uniforms help students focus on learning instead of on clothing.\nText 2\nA study of several schools found that introducing uniforms did not noticeably change students' grades or attendance.", "q": "Based on the texts, how would the author of Text 2 most likely respond to the claim in Text 1?", "o": ["The evidence does not clearly show that uniforms improve learning.", "Uniforms greatly improve students' grades.", "Students should choose their own uniforms.", "Uniforms cause students to miss more school."], "a": 0, "e": "Исследование не нашло изменений в оценках и посещаемости — значит, нет явных доказательств, что форма помогает учиться."}, {"t": "Command of Evidence", "p": "A student claims that bicycles are an efficient way to travel short distances in cities.", "q": "Which statement, if true, would best support the student's claim?", "o": ["In a city survey, trips under 5 km were completed faster by bicycle than by car during rush hour.", "Bicycles were invented in the 1800s.", "Many bicycles are painted bright colors.", "Some people ride bicycles for exercise on weekends."], "a": 0, "e": "Эффективность на коротких дистанциях подтверждает то, что поездки до 5 км на велосипеде быстрее, чем на машине."}, {"t": "Command of Evidence", "p": "A scientist claims that a certain type of moss can survive long periods without water.", "q": "Which finding would best support the scientist's claim?", "o": ["Moss samples that were kept completely dry for 10 years began growing again after being watered.", "The moss is green in color.", "The moss grows in many countries.", "Some insects live on the moss."], "a": 0, "e": "Мох без воды 10 лет ожил после полива — прямое доказательство выживания без воды."}, {"t": "Command of Evidence (Data)", "p": "Number of visitors to a city zoo\nYear · Visitors\n2020 · 210,000\n2021 · 340,000\n2022 · 460,000\nThe zoo's director says that attendance has increased each year since 2020.", "q": "Which choice most effectively uses data from the table to support the director's statement?", "o": ["Visitors increased from 210,000 in 2020 to 340,000 in 2021 and to 460,000 in 2022.", "The zoo had 340,000 visitors in 2021.", "The zoo had fewer than 500,000 visitors each year.", "The zoo was open in 2020."], "a": 0, "e": "Рост каждый год: 210 000 → 340 000 → 460 000."}, {"t": "Inferences", "p": "A gardener noticed that the tomato plants on the sunny side of her garden produced many tomatoes, while the plants on the shady side produced very few. All the plants received the same water and soil. This suggests that ______", "q": "Which choice most logically completes the text?", "o": ["sunlight affects how many tomatoes a plant produces.", "tomato plants need very little sunlight.", "the shady plants received too much water.", "the soil on the sunny side was better."], "a": 0, "e": "Вода и почва одинаковые, разница только в солнце — значит, солнце влияет на урожай."}, {"t": "Inferences", "p": "Scientists found fossils of sea shells high in the Himalayan mountains, far from any ocean. Other evidence shows that the rocks containing the fossils once lay at the bottom of an ancient sea. Together, these findings suggest that ______", "q": "Which choice most logically completes the text?", "o": ["the land that forms the Himalayas was once underwater.", "sea animals once climbed mountains.", "the fossils were carried there by birds.", "the Himalayas are the youngest mountains on Earth."], "a": 0, "e": "Камни с раковинами когда-то лежали на дне моря — значит, эта земля была под водой."}, {"t": "Boundaries", "p": "The bakery sells three kinds of ______ chocolate, blueberry, and lemon.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["muffins:", "muffins;", "muffins,", "muffins"], "a": 0, "e": "Перед списком, раскрывающим «три вида», после полного предложения ставится двоеточие."}, {"t": "Boundaries", "p": "Mia wanted to see the comet last ______ the sky was too cloudy.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["night, but", "night but,", "night,", "night"], "a": 0, "e": "Два самостоятельных предложения соединяются запятой и but."}, {"t": "Boundaries", "p": "Thomas Edison, who held more than 1,000 ______ is best known for developing a practical light bulb.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["patents,", "patents", "patents;", "patents:"], "a": 0, "e": "Придаточное «who held more than 1,000 patents» — вставка, закрывается запятой."}, {"t": "Form, Structure, and Sense", "p": "Every student in the class ______ a different book for the reading project.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["chose", "choose", "have chosen", "are choosing"], "a": 0, "e": "Every student — единственное число; прошедшее время chose согласуется. Choose/have/are — для множественного."}, {"t": "Form, Structure, and Sense", "p": "The two friends finished the puzzle faster than ______ expected.", "q": "Which choice completes the text so that it conforms to the conventions of Standard English?", "o": ["they had", "their", "them", "they're"], "a": 0, "e": "Нужно подлежащее с глаголом: «faster than they had expected»."}, {"t": "Transitions", "p": "Cheetahs are the fastest land animals and can reach speeds of about 110 km per hour. ______ they can keep up this speed for only about 30 seconds.", "q": "Which choice completes the text with the most logical transition?", "o": ["However,", "Therefore,", "For example,", "In addition,"], "a": 0, "e": "Очень быстрые, но держат скорость недолго — противопоставление: However."}, {"t": "Rhetorical Synthesis", "p": "While researching a topic, a student has taken the following notes:\n• The Amazon River flows through South America.\n• It carries more water than any other river in the world.\n• About 20% of the fresh water that flows into the oceans comes from the Amazon.\n• Its basin is home to the largest rainforest on Earth.", "q": "The student wants to emphasize the huge amount of water the Amazon carries. Which choice most effectively uses relevant information from the notes to accomplish this goal?", "o": ["The Amazon carries more water than any other river, providing about 20% of the fresh water that flows into the oceans.", "The Amazon River flows through South America.", "The Amazon basin is home to the largest rainforest on Earth.", "The Amazon is a river in South America with a large basin."], "a": 0, "e": "Цель — подчеркнуть объём воды: больше всех рек и 20% пресной воды, поступающей в океаны."}]}, "math": {"m1": [{"t": "Algebra", "q": "Which equation represents the line that passes through (0, −2) and has a slope of 3?", "o": ["y = 3x − 2", "y = −2x + 3", "y = 3x + 2", "y = −3x − 2"], "a": 0, "e": "Наклон 3, пересечение с осью y в −2: y = 3x − 2."}, {"t": "Advanced Math", "q": "If g(x) = x² − 4, what is the value of g(−3)?", "o": ["−13", "5", "−5", "13"], "a": 1, "e": "(−3)² − 4 = 9 − 4 = 5."}, {"t": "Algebra", "q": "If 2(a + 3) = 18, what is the value of a?", "g": ["6"], "e": "a + 3 = 9, a = 6."}, {"t": "Geometry", "q": "A triangle has a base of 10 and a height of 7. What is its area?", "o": ["17", "35", "70", "140"], "a": 1, "e": "½ · 10 · 7 = 35."}, {"t": "Advanced Math", "q": "Which expression is equivalent to 3x(x − 4) + 2x?", "o": ["3x² − 10x", "3x² − 12x + 2", "3x² − 14x", "3x² + 2x − 4"], "a": 0, "e": "3x² − 12x + 2x = 3x² − 10x."}, {"t": "Problem Solving", "q": "A runner completes 5 laps of a 400-meter track in 8 minutes. What is her average speed in meters per minute?", "o": ["50", "250", "320", "2,000"], "a": 1, "e": "5 · 400 = 2000 м за 8 мин: 2000 / 8 = 250."}, {"t": "Algebra", "q": "Which system of inequalities is satisfied by the point (2, 5)?", "o": ["y > 2x and y < x + 4", "y < 2x and y > x + 4", "y > 3x and y < x", "y < x and y > 2x"], "a": 0, "e": "5 > 4 и 5 < 6 — верно только для первой системы."}, {"t": "Advanced Math", "q": "What is the positive solution to x² − 2x − 15 = 0?", "g": ["5"], "e": "(x − 5)(x + 3) = 0; положительный корень 5."}, {"t": "Advanced Math", "q": "The function f(x) = 3(2)^x. What is the value of f(3) − f(1)?", "o": ["12", "18", "24", "6"], "a": 1, "e": "f(3) = 24, f(1) = 6; 24 − 6 = 18."}, {"t": "Geometry", "q": "A rectangular box has a length of 5, a width of 3, and a height of 4. What is its volume?", "o": ["12", "47", "60", "94"], "a": 2, "e": "5 · 3 · 4 = 60."}, {"t": "Algebra", "q": "The sum of two numbers is 30, and one number is 6 more than the other. What is the larger number?", "g": ["18"], "e": "x + (x + 6) = 30 → x = 12, большее 18."}, {"t": "Advanced Math", "q": "For which value of x is the expression (x + 2)/(x − 5) undefined?", "o": ["−2", "0", "2", "5"], "a": 3, "e": "Выражение не определено, когда знаменатель равен нулю: x = 5."}], "hard": [{"t": "Algebra", "q": "The equation 4(x − 2) + 3 = 4x + c has infinitely many solutions. What is the value of c?", "o": ["−8", "−5", "3", "5"], "a": 1, "e": "4x − 8 + 3 = 4x − 5; бесконечно много решений, если правая часть совпадает: c = −5."}, {"t": "Problem Solving", "q": "A store increased the price of a jacket by 20%, and then during a sale reduced the new price by 20%. The final price was $96. What was the original price?", "o": ["$96", "$100", "$104", "$115.20"], "a": 1, "e": "p · 1.2 · 0.8 = 0.96p = 96 → p = 100."}, {"t": "Advanced Math", "q": "If (x − 3)(x + k) = x² + 2x − 15 for all x, what is the value of k?", "g": ["5"], "e": "Свободный член −3k = −15 → k = 5; проверка: коэффициент при x: k − 3 = 2."}, {"t": "Geometry", "q": "An arc of a circle with radius 9 has a central angle of 80°. What is the length of the arc?", "o": ["2π", "4π", "8π", "18π"], "a": 1, "e": "(80/360) · 2π · 9 = 4π."}, {"t": "Algebra", "q": "Line ℓ has the equation 3x + 4y = 12. Line m is parallel to ℓ and passes through (0, 5). What is the x-intercept of line m?", "o": ["20/3", "5", "15/4", "4"], "a": 0, "e": "Наклон −3/4: y = −(3/4)x + 5. При y = 0: x = 20/3."}, {"t": "Problem Solving", "q": "The scatterplot of data for 30 cities shows a strong negative linear association between average winter temperature and home heating costs. Which statement is best supported?", "o": ["Cities with warmer winters tend to have lower heating costs.", "Warmer winters cause every home to spend less on heating.", "Heating costs determine winter temperatures.", "There is no relationship between the variables."], "a": 0, "e": "Отрицательная связь: чем теплее зима, тем, как правило, ниже расходы. Причинность и «каждый дом» из диаграммы не следуют."}, {"t": "Advanced Math", "q": "The function f(x) = −2(x − 3)² + 8 has how many x-intercepts?", "o": ["0", "1", "2", "Infinitely many"], "a": 2, "e": "Вершина (3; 8) выше оси x, ветви вниз — парабола пересекает ось дважды: (x − 3)² = 4."}, {"t": "Geometry", "q": "In the xy-plane, what is the distance between the points (−1, 2) and (5, 10)?", "g": ["10"], "e": "√(6² + 8²) = √100 = 10."}, {"t": "Algebra", "q": "A system of two linear equations has no solution. Which statement about the graphs of the equations must be true?", "o": ["They are parallel and distinct lines.", "They intersect at exactly one point.", "They are the same line.", "They are perpendicular."], "a": 0, "e": "Нет решений — прямые не пересекаются: параллельные и разные."}, {"t": "Problem Solving", "q": "A sample of 500 adults from one city found that 38% exercise daily. A second sample of 500 adults from the same city, taken the same week, found 41%. What is the most likely reason for the difference?", "o": ["Sampling variability between random samples", "A large change in exercise habits during the week", "An error in the first survey only", "The second city has more gyms"], "a": 0, "e": "Две случайные выборки из одной совокупности почти всегда немного различаются — это выборочная изменчивость."}, {"t": "Advanced Math", "q": "If 9^x = 27, what is the value of x?", "o": ["1/3", "2/3", "3/2", "3"], "a": 2, "e": "9^x = 3^(2x), 27 = 3³: 2x = 3, x = 3/2."}, {"t": "Geometry", "q": "A right circular cone has a radius of 6 and a height of 8. What is its slant height?", "o": ["10", "14", "√28", "48"], "a": 0, "e": "Образующая — гипотенуза: √(6² + 8²) = 10."}], "easy": [{"t": "Advanced Math", "q": "What is the value of 2³ + 3²?", "o": ["12", "17", "25", "36"], "a": 1, "e": "8 + 9 = 17."}, {"t": "Algebra", "q": "If x − 7 = 12, what is the value of x + 1?", "g": ["20"], "e": "x = 19, x + 1 = 20."}, {"t": "Advanced Math", "q": "Which expression is equivalent to 5(x + 2) − 3?", "o": ["5x + 7", "5x − 1", "5x + 10", "5x + 2"], "a": 0, "e": "5x + 10 − 3 = 5x + 7."}, {"t": "Problem Solving", "q": "A class has 12 boys and 18 girls. What percent of the class are girls?", "o": ["40%", "50%", "60%", "66%"], "a": 2, "e": "18 / 30 = 0.6 = 60%."}, {"t": "Advanced Math", "q": "If h(x) = 4x − 1, what is h(0)?", "o": ["−1", "0", "3", "4"], "a": 0, "e": "4 · 0 − 1 = −1."}, {"t": "Algebra", "q": "Which value of x makes 3x + 2 = 2x + 9 true?", "o": ["5", "7", "11", "−7"], "a": 1, "e": "x = 9 − 2 = 7."}, {"t": "Advanced Math", "q": "Which expression is equivalent to x² · x · x³?", "o": ["x⁵", "x⁶", "x⁷", "3x⁶"], "a": 1, "e": "2 + 1 + 3 = 6: x⁶."}, {"t": "Geometry", "q": "What is the perimeter of a square with an area of 64?", "g": ["32"], "e": "Сторона √64 = 8, периметр 4 · 8 = 32."}, {"t": "Advanced Math", "q": "What are the solutions of (x − 2)(x + 5) = 0?", "o": ["x = 2 and x = −5", "x = −2 and x = 5", "x = 2 and x = 5", "x = −10"], "a": 0, "e": "Произведение равно нулю, если x − 2 = 0 или x + 5 = 0."}, {"t": "Problem Solving", "q": "The prices of five books are $8, $12, $12, $15, and $23. What is the mode of the prices?", "o": ["$12", "$14", "$15", "$70"], "a": 0, "e": "Мода — значение, которое встречается чаще всего: $12."}, {"t": "Algebra", "q": "A taxi charges $3 plus $2 per kilometer. How much does a 6-kilometer ride cost?", "o": ["$12", "$15", "$18", "$30"], "a": 1, "e": "3 + 2 · 6 = 15."}, {"t": "Advanced Math", "q": "Which expression is equivalent to (6x² + 9x)/3x for x ≠ 0?", "o": ["2x + 3", "2x² + 3x", "6x + 9", "2x + 9"], "a": 0, "e": "6x²/3x = 2x, 9x/3x = 3."}]}};
+  const ORDER=['Words in Context','Text Structure and Purpose','Cross-Text Connections','Central Ideas','Details','Command of Evidence','Command of Evidence (Data)','Inferences','Boundaries','Form, Structure, and Sense','Transitions','Rhetorical Synthesis'];
+  ['m1','hard','easy'].forEach(k=>{ m.rw[k]=m.rw[k].concat(add.rw[k]).map((q,i)=>[q,i]).sort((a,b)=>(ORDER.indexOf(a[0].t)-ORDER.indexOf(b[0].t))||a[1]-b[1]).map(x=>x[0]); m.math[k]=m.math[k].concat(add.math[k]); });
+  m.full=true; })();
+
+/* Test 2: full length, like the real exam — R&W 27+27 questions (32 min per module), Math 22+22 (35 min), about a quarter of math answers typed in */
+SAT_MOCKS.push(__WD[1195]);
 /* rotate SAT options so the key is spread across A–D (explanations never refer to letters) */
 SAT_MOCKS.forEach(m=>['rw','math'].forEach(sec=>['m1','hard','easy'].forEach((k,ki)=>m[sec][k].forEach((q,qi)=>{ if(!q.o) return;
   const r=(qi*3+ki*2+(sec==='math'?1:0)+(qi%3===0?2:0))%q.o.length, c=q.o[q.a]; q.o=q.o.slice(r).concat(q.o.slice(0,r)); q.a=q.o.indexOf(c); }))));
-const IELTS_SEC=__WD[1285];
+const IELTS_SEC=__WD[1196];
 function IeltsFull({m,st,update,onExit}){
   const order=['L','R','W','S'], [i,setI]=useState(0), [go,setGo]=useState(false);
   if(i>=order.length){ const r=(st.mocks||{})[m.id]||{}, ov=ieltsOverall(r);
@@ -4939,7 +4968,7 @@ function StoryScreen({st,update,onExit}){ const ai=useSample();
   return html`<section className="mk-sec story">
     <div className="sess-top"><${ExitBtn} onExit=${onExit}/><div className="gm-h"><b>История из твоих слов</b><span className="muted">${st.level||'A2'}</span></div></div>
     ${!story&&busy&&draft?html`<article className="reader story-text st-draft" aria-busy="true"><h2>${draft.title||'…'}</h2>
-        ${draft.paras.map((p,i)=>html`<p key=${i} className="rpara">${p.replace(/\*\*/g,'')}</p>`)}<p className="muted"><span className="mk-spin" aria-hidden="true"></span> Ворди дописывает историю и вопросы…</p></article>`
+        ${draft.paras.map((p,i)=>html`<p key=${i} className="rpara">${p.replace(/\*\*/g,'')}</p>`)}<p className="muted"><span className="mk-spin" aria-hidden="true"></span> Ворди пишет историю и вопросы…</p></article>`
     :!story?html`<div className="story-start enter">
         <div className="ss-hero" aria-hidden="true"><span className="ss-book">📖</span><span className="ss-sp s1">✨</span><span className="ss-sp s2">✨</span></div>
         <h3>Сказка из твоих слов</h3>
@@ -4959,15 +4988,15 @@ function StoryScreen({st,update,onExit}){ const ai=useSample();
       ${story.qs.length?html`<div className="mk-res st-qs"><h3>Проверь себя</h3>${story.qs.map((q,i)=>html`<div key=${i} className="st-q"><p><b>${i+1}.</b> ${q.q}</p>
           <div className="opts">${q.opts.map((o,k)=>html`<button key=${k} className=${'opt'+(ans[i]==null?'':k===q.a?' good':k===ans[i]?' bad':' dim')} disabled=${ans[i]!=null} onClick=${()=>{ setAns(a=>({...a,[i]:k})); SFX(k===q.a?'correct':'wrong'); }}><span className="k">${'ABC'[k]}</span><span>${o}</span></button>`)}</div></div>`)}
         ${allAns?html`<div className="fb good" role="status"><span>Верно ${right} из ${story.qs.length}${done?' · +'+(15+right*5)+' XP':''}</span>${done?null:html`<button className="btn small" id="story-done" onClick=${finish}>Готово</button>`}</div>`:null}</div>`:null}
-      <div className="st-again">${made<3?html`<button className="btn ghost" id="story-new" disabled=${busy} onClick=${()=>{ setStory(null); try{ localStorage.removeItem(STORY_KEY); }catch(e){} }}>Новая история</button>`:html`<p className="muted">На сегодня историй хватит — завтра будут новые слова.</p>`}</div>`}
+      <div className="st-again">${made<3?html`<button className="btn ghost" id="story-new" disabled=${busy} onClick=${()=>{ setStory(null); try{ localStorage.removeItem(STORY_KEY); }catch(e){} }}>Новая история</button>`:html`<p className="muted">Лимит историй на сегодня исчерпан. Новые будут завтра.</p>`}</div>`}
     ${word?html`<${WordSheet} w=${word} st=${st} update=${update} open=${true} onClose=${()=>setWord(null)}/>`:null}
   </section>`; }
 
-const TALK_SC=__WD[1286];
+const TALK_SC=__WD[1197];
 const talkPrompt=(sc,lvl,targets,hist,said)=>'You are '+sc[2]+'. You are talking with an English learner (CEFR '+lvl+', native language Russian). Stay in the role and keep the conversation natural and kind. '
   +'Speak at the learner\'s level: 1-2 short sentences, then a question so they can answer. Try to create chances for the learner to use these words: '+targets.join(', ')+'. '
   +'Conversation so far:\n'+hist.map(m=>(m.who==='ai'?'You: ':'Learner: ')+m.text).join('\n')+'\nLearner: '+said+'\n'
-  +'Reply with ONLY JSON: {"reply":"your next line","fix":{"wrong":"the learner\'s exact mistaken fragment","right":"corrected version","why":"очень коротко по-русски"},"used":["target words the learner used correctly in their last message"],"hint":"по-русски, одна короткая подсказка, что можно ответить дальше"} '
+  +'Reply with ONLY JSON: {"reply":"your next line","fix":{"wrong":"the learner\'s exact mistaken fragment","right":"corrected version","why":"очень коротко по-русски"},"used":["target words the learner used correctly in their last message"],"hint":"по-русски, одна короткая идея, О ЧЁМ можно ответить (например: «расскажи, куда ты ходил»), без готовой английской фразы и без перевода"} '
   +'— set "fix" to null if the last message has no real mistake; ignore missing punctuation and capital letters.';
 function TalkScreen({st,update,onExit}){ const ai=useSample();
   const [sc,setSc]=useState(null), [msgs,setMsgs]=useState([]), [txt,setTxt]=useState(''), [busy,setBusy]=useState(false), [err,setErr]=useState(null), [hint,setHint]=useState(''), [used,setUsed]=useState([]), [end,setEnd]=useState(false), [mute,setMute]=useState(false);
@@ -5043,7 +5072,7 @@ const EMO_STYLE={happy:'Say cheerfully',laugh:'Say with a happy laugh',surprised
 /* ---------- Live call: Gemini Live (real-time voice both ways, can be interrupted) ----------
    Runs on a separate Firebase project without App Check (browsers cannot send App Check over WebSocket).
    Wordy's feelings and the learner's progress come from tool calls the model makes while it talks. */
-const LIVE_TOOLS=__WD[1287];
+const LIVE_TOOLS=__WD[1198];
 const liveSys=(sc,lvl,targets,name,typed,extra)=>'You are '+sc[2]+'. You are on a live '+(typed?'chat: the learner types and you answer with your voice':'video call')+' with an English learner (CEFR '+lvl+', native language Russian). '
   +'You are always Wordy: a small, cheerful, slightly mischievous orange creature. If the scene gives you a role, you are Wordy playing it, and your name is Wordy. '
   +(name?'The learner\'s name is '+name+'. ':'You do not know the learner\'s name: never invent one; you may ask for it once. ')
@@ -5054,7 +5083,7 @@ const liveSys=(sc,lvl,targets,name,typed,extra)=>'You are '+sc[2]+'. You are on 
   +'If the learner speaks Russian, answer in simple English and encourage them to try in English. '+(extra||'')+'Start by greeting them with: "'+sc[3]+'"';
 function b64pcm(f32){ const n=f32.length, b=new ArrayBuffer(n*2), v=new DataView(b); for(let i=0;i<n;i++){ const x=Math.max(-1,Math.min(1,f32[i])); v.setInt16(i*2,x<0?x*0x8000:x*0x7FFF,true); } const u=new Uint8Array(b); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); }
 const ASSESS_TOOLS=[{functionDeclarations:[LIVE_TOOLS[0].functionDeclarations[0],
-  __WD[1288]]}];
+  __WD[1199]]}];
 const assessSys=g=>'You are Wordy, a friendly, cheerful orange creature, doing a quick spoken English level check (about 3 minutes) with a new learner whose native language is Russian. '
   +'Start in very simple, slow English: greet them, say this is a short chat to find their level, and ask their name. Then ask about six short questions that get gradually harder: '
   +'A1 (name, age, city, family) → A2 (daily routine, last weekend) → B1 (plans, experiences, an opinion with reasons) → B2 (a hypothetical situation, pros and cons) → C1 (a nuanced, abstract question). '
@@ -5064,7 +5093,7 @@ const assessSys=g=>'You are Wordy, a friendly, cheerful orange creature, doing a
   +'When you have enough evidence (usually after 5-7 answers, or earlier if they clearly cannot go higher), call finish_assessment with your CEFR estimate based on range of vocabulary and grammar, accuracy, fluency and how well they understood you. '
   +'Right after calling it, say one short warm goodbye in English, like "Thank you! Let\'s look at your result!". Use show_emotion to react. '+(g||'');
 /* only real English counts: transcripts in other scripts or non-English words cap the AI's estimate (testers got B1 speaking Korean) */
-const EN_FN=new Set(__WD[1289].split(' '));
+const EN_FN=new Set(__WD[1200].split(' '));
 function englishEvidence(msgs){ const t=(msgs||[]).filter(m=>m.who==='me').map(m=>String(m.text||'')).join(' ');
   const lat=(t.match(/[A-Za-z]/g)||[]).length, oth=(t.match(/[^\u0000-\u024F\s\d\p{P}\p{S}]/gu)||[]).length;
   const toks=t.toLowerCase().replace(/[’`]/g,"'").split(/[^a-z']+/).filter(w=>w.length>0);
@@ -5088,12 +5117,12 @@ function LevelCheck({st,update,onPick,onClose}){ const [res,setRes]=useState(nul
     :html`<${LiveCall} key=${run} st=${st} update=${update} sc=${['assess','Проверка уровня','','']} assess=${{sys:assessSys(genderLine(st.gender)),onResult:(a,ms)=>{ const c=capLevel(a,ms); SFX(c.noEng?'pop':'fanfare'); W('react',c.noEng?'think':'cheer'); setRes(c); }}}
         onExit=${onClose} onFallback=${onClose}/>`}</div>`;
   return (window.ReactDOM&&ReactDOM.createPortal)?ReactDOM.createPortal(ui,document.body):ui; }
-const BOARD_TOOL=__WD[1290];
+const BOARD_TOOL=__WD[1201];
 /* the lesson board: formula chips, examples with the key part highlighted, the current task with its type, progress dots, the last correction */
 const TASK_T={translate:['🔁','Переведи'],transform:['✏️','Измени'],answer:['💬','Ответь'],create:['🌟','Придумай своё'],repeat:['🔂','Повтори правильно']};
 const starMark=t=>String(t).split(/(\*\*[^*]+\*\*)/).map((p,i)=>{ const m=p.match(/^\*\*([^*]+)\*\*$/); return m?html`<mark key=${i}>${m[1]}</mark>`:p.replace(/\*/g,''); });
 function LessonBoard({b,said,onMisheard}){ const [hint,setHint]=useState(false); useEffect(()=>setHint(false),[b&&b.n]);
-  if(!b) return html`<div className="lboard empty"><p className="muted">Здесь Ворди будет писать правило, примеры и задания.</p></div>`;
+  if(!b) return html`<div className="lboard empty"><p className="muted">Здесь появятся правило, примеры и задания.</p></div>`;
   const ruleBody=html`<${LessonBoardRule} b=${b}/>`;
   const tt=TASK_T[b.type]||TASK_T.translate, key=x=>/V[123]|-ing|-ed|\bto\b|will|would|have|has|had|been|being|\bam\b|\bis\b|\bare\b|was|were|Past|Present|Simple|Perfect|Continuous/i.test(x);
   return html`<div className="lboard" aria-live="polite">
@@ -5112,7 +5141,7 @@ function LessonBoardRule({b}){ const key=lbKey; return html`<div className="lb-r
     ${b.rule?html`<p className="lb-rule">${b.rule}</p>`:null}
     ${b.examples.length?html`<ul className="lb-ex">${b.examples.map((e,i)=>html`<li key=${i}>${canSpeak?html`<button className="ex-say" aria-label=${'Послушать: '+e.en.replace(/\*/g,'')} onClick=${()=>speak(e.en.replace(/\*/g,''))}>${I.speaker()}</button>`:null}<div><b lang="en">${starMark(e.en)}</b>${e.ru?html`<span>${e.ru}</span>`:null}</div></li>`)}</ul>`:null}
   </div>`; }
-const SUMMARY_TOOL=__WD[1291];
+const SUMMARY_TOOL=__WD[1202];
 const lessonSys=(lvl,ctx,extra,weak)=>'Ты Ворди — весёлое оранжевое существо и учитель английского. Проведи короткий живой урок голосом (около 5 минут) для русскоязычного ученика (уровень CEFR '+lvl+') по теме урока, который сейчас у него на экране:\n«'+ctx+'»\n(конец экрана). '
   +'Темп: говори медленно, спокойно и чётко, с паузами между предложениями — особенно в начале; ученику нужно успевать понять. '
   +'У ученика на экране есть доска: всё важное пиши на неё инструментом show_board, а голосом говори коротко. '
@@ -5131,7 +5160,7 @@ function VoiceLesson({st,update,onClose,topic}){ const [ctx]=useState(()=>{ cons
   return (window.ReactDOM&&ReactDOM.createPortal)?ReactDOM.createPortal(ui,document.body):ui; }
 const canLiveVoice=()=>!!(window.WORDY_LIVE&&window.WORDY_LIVE.config&&window.WORDY_LIVE.config.apiKey&&window.AudioWorkletNode&&navigator.mediaDevices);
 const tutor0=p=>p==='tutor'?.82:.5;
-const MIC_WORKLET=__WD[1292];
+const MIC_WORKLET=__WD[1203];
 /* Wordy remembers: short notes about the learner + the end of the last conversation, and how to address them in Russian */
 const genderLine=g=>g==='f'?'Ученик — девушка: по-русски обращайся к ней в женском роде (ты сделала, ты готова, молодец сама). The learner is female. '
   :g==='m'?'Ученик — парень: по-русски обращайся к нему в мужском роде (ты сделал, ты готов). The learner is male. '
@@ -5222,14 +5251,14 @@ function PronReview({r,said,update}){ const [st,setSt]=useState('wait'), [res,se
     getSample().then(ai=>{ if(!ai||!ai.gemini||window.__wordyKid) throw {code:'no_ai'}; return ai.json(PRON_PROMPT(said),[wav],{fast:true}); }).then(j=>{ if(!on) return; const ws=((j&&j.words)||[]).filter(x=>x&&x.word&&/^[a-z' -]{2,30}$/i.test(x.word)).slice(0,5); setRes({ws,good:String((j&&j.good_ru)||'').slice(0,160)}); setSt('ok'); })
       .catch(e=>{ if(on){ if(!e||e.code!=='no_ai') errLog('ai','pron',e&&e.message); setSt('none'); } }); return ()=>{ on=false; }; },[]);
   if(st==='none') return null;
-  return html`<div className="pron-rev" id="pron-rev"><h4>🔊 Произношение</h4>${st==='wait'?html`<p className="muted pron-wait">⏳ Ворди переслушивает твой голос…</p>`
+  return html`<div className="pron-rev" id="pron-rev"><h4>🔊 Произношение</h4>${st==='wait'?html`<p className="muted pron-wait">⏳ Ворди анализирует запись…</p>`
     :!res.ws.length?html`<p className="muted">${res.good||'Произношение понятное — Ворди не нашёл слов, которые стоит поправить.'}</p>`
     :html`${res.good?html`<p className="muted">👍 ${res.good}</p>`:null}<div className="pron-list">${res.ws.map((x,i)=>html`<div key=${i} className="pron-item">
         <button className="pron-say" aria-label=${'Послушать '+x.word} onClick=${()=>speak(x.word)}>🔊</button>
         <div className="pron-txt"><b>${x.word}</b> <span className="pron-ipa">${x.ipa}</span>${x.heard?html`<small>звучало как «${x.heard}»</small>`:null}<p>${x.tip_ru}</p>
         <button className=${'chip pron-add'+(added[i]?' on':'')} disabled=${added[i]} onClick=${()=>{ addPronWord(update,x); setAdded(a=>({...a,[i]:1})); SFX('pop'); }}>${added[i]?'✓ В повторении':'+ Повторять'}</button></div></div>`)}</div>`}</div>`; }
 function LiveCall({st,update,onExit,sc,onFallback,typed,tutor,hist,onMsgs,onMini,assess,lesson}){
-  const [spk,setSpk]=useState(false), [phase,setPhase]=useState('connecting'), [msgs,setMsgs]=useState(hist||[]), [aiLine,setAiLine]=useState(''), [meLine,setMeLine]=useState(''), [used,setUsed]=useState([]), [err,setErr]=useState(null), [end,setEnd]=useState(false), [subs,setSubs]=useState(!lesson), [menu,setMenu]=useState(false), [kb,setKb]=useState(false), [muted,setMuted]=useState(false), [headset,setHeadset]=useState(false), [txt,setTxt]=useState(''), [voiceOff,setVoiceOff]=useState(false), [micOn,setMicOn]=useState(false), [board,setBoard]=useState(null);
+  const [spk,setSpk]=useState(false), [phase,setPhase]=useState('connecting'), [msgs,setMsgs]=useState(hist||[]), [aiLine,setAiLine]=useState(''), [meLine,setMeLine]=useState(''), [used,setUsed]=useState([]), [err,setErr]=useState(null), [end,setEnd]=useState(false), [subs,setSubs]=useState(!lesson), [menu,setMenu]=useState(false), [kb,setKb]=useState(false), [muted,setMuted]=useState(false), [headset,setHeadset]=useState(false), [txt,setTxt]=useState(''), [voiceOff,setVoiceOff]=useState(false), [micOn,setMicOn]=useState(false), [board,setBoard]=useState(null), [aiWait,setAiWait]=useState(false), [subGap,setSubGap]=useState(false);
   const targets=useMemo(()=>practiceWords(st,5),[]); const R=useRef({}); const box=useRef(null); const usedRef=useRef([]); usedRef.current=used;
   useCallStage(!end,tutor?1.1:lesson?(innerWidth<520?1.3:1.6):typed?(innerWidth<520?1.45:1.7):0,tutor?'tutor':'call');
   useEffect(()=>{ if(box.current) box.current.scrollTop=box.current.scrollHeight; },[msgs.length,aiLine]);
@@ -5280,10 +5309,11 @@ function LiveCall({st,update,onExit,sc,onFallback,typed,tutor,hist,onMsgs,onMini
         if(m.type==='serverContent'){
           if(m.interrupted||m.turnComplete){ r.barge=false; r.loud=0; r.playing=false; r.drop=false; } if(m.interrupted){ r.srcs.forEach(s=>{ try{ s.stop(); }catch(e){} }); r.srcs=[]; r.next=out.currentTime; if(aiBuf){ log('ai',aiBuf+' …'); aiBuf=''; } }
           ((m.modelTurn&&m.modelTurn.parts)||[]).forEach(p=>{ if(p.inlineData&&!r.voiceOff&&!r.drop&&/audio/.test(p.inlineData.mimeType||'')){ const raw=Uint8Array.from(atob(p.inlineData.data),c=>c.charCodeAt(0)); const pcm=new Int16Array(raw.buffer,0,raw.length>>1);
-            const b=out.createBuffer(1,pcm.length,24000), ch=b.getChannelData(0); for(let i=0;i<pcm.length;i++) ch[i]=pcm[i]/32768; const s0=out.createBufferSource(); s0.buffer=b; s0.connect(an);
+            const b=out.createBuffer(1,pcm.length,24000), ch=b.getChannelData(0); for(let i=0;i<pcm.length;i++) ch[i]=pcm[i]/32768; const s0=out.createBufferSource(); s0.buffer=b; s0.connect(an); if(!r.turnAudio){ r.turnAudio=true; if(!aiBuf) setAiWait(true); setSubGap(false); }
             /* jitter buffer: after a gap, start a little later so slow chunks don't make the voice stutter; grows if gaps repeat */ if(r.next<out.currentTime+.01){ r.next=out.currentTime+r.lead; if(r.playing) r.lead=Math.min(.6,r.lead+.1); } r.playing=true; s0.start(r.next); r.next+=b.duration; r.srcs.push(s0); s0.onended=()=>{ r.srcs=r.srcs.filter(x=>x!==s0); }; } });
           if((!typed||r.mic)&&m.inputTranscription&&m.inputTranscription.text){ if(aiBuf){ log('ai',aiBuf); aiBuf=''; setAiLine(''); } meBuf+=m.inputTranscription.text; setMeLine(meBuf); }
-          if(m.outputTranscription&&m.outputTranscription.text){ if(meBuf){ log('me',meBuf); meBuf=''; setMeLine(''); } aiBuf+=m.outputTranscription.text; setAiLine(aiBuf); }
+          if(m.outputTranscription&&m.outputTranscription.text){ if(meBuf){ log('me',meBuf); meBuf=''; setMeLine(''); } aiBuf+=m.outputTranscription.text; r.turnText=true; setAiLine(aiBuf); setAiWait(false); setSubGap(false); }
+          if(m.turnComplete||m.interrupted){ /* the voice came but its transcript did not: say so instead of leaving the previous line on screen */ if(r.turnAudio&&!r.turnText&&!aiBuf) setSubGap(true); r.turnAudio=false; r.turnText=false; setAiWait(false); }
           if(m.turnComplete){ if(meBuf){ log('me',meBuf); meBuf=''; setMeLine(''); } if(aiBuf){ log('ai',aiBuf); aiBuf=''; } setAiLine(''); }
         } else if(m.type==='toolCall'){
           const res=(m.functionCalls||[]).map(fc=>{ const a=fc.args||{};
@@ -5345,7 +5375,7 @@ function LiveCall({st,update,onExit,sc,onFallback,typed,tutor,hist,onMsgs,onMini
     <div className="talk-log" ref=${box} aria-live="polite">${msgs.map((m,i)=>m.who==='fix'?null:html`<div key=${i} className=${'tmsg '+m.who}><p>${m.text}</p></div>`)}
       ${meLine?html`<div className="tmsg me"><p>${meLine}</p></div>`:null}
       ${aiLine?html`<div className="tmsg ai"><p>${aiLine}</p></div>`:phase==='connecting'?html`<div className="tmsg ai wait"><span className="mk-spin" aria-hidden="true"></span> Ворди подключается…</div>`:null}</div>
-    ${err||phase==='failed'?html`<p className="mk-err">${phase==='failed'?'Не получилось подключиться к Ворди. Проверь интернет и попробуй ещё раз.':err}</p>`:null}
+    ${err||phase==='failed'?html`<p className="mk-err">${phase==='failed'?'Не удалось подключиться к Ворди. Проверь интернет и попробуй ещё раз.':err}</p>`:null}
     <div className="talk-row tutor-row"><textarea id="tutor-text" rows="1" value=${txt} placeholder="Спроси по теме…" onChange=${e=>setTxt(e.target.value)} onKeyDown=${e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendTxt(); } }} aria-label="Вопрос Ворди"></textarea>
       <button className=${'btn ghost mic'+(micOn&&!muted?' on':'')} id="tutor-mic" disabled=${phase!=='live'} aria-pressed=${micOn&&!muted} aria-label=${micOn&&!muted?'Выключить микрофон':'Спросить голосом'} onClick=${micBtn}>${micOn&&!muted?'■':'🎤'}</button>
       <button className="btn" id="tutor-send" disabled=${!txt.trim()||phase!=='live'} onClick=${sendTxt}>→</button></div>
@@ -5370,12 +5400,12 @@ function LiveCall({st,update,onExit,sc,onFallback,typed,tutor,hist,onMsgs,onMini
           <button role="menuitemcheckbox" id="live-headset" aria-checked=${headset} onClick=${()=>{ R.current.headset=!headset; setHeadset(!headset); }}><span>🎧 Я в наушниках</span><i>${headset?'вкл':'выкл'}</i></button>
           <button role="menuitemcheckbox" id="live-subs" aria-checked=${subs} onClick=${()=>setSubs(v=>!v)}><span>💬 Субтитры</span><i>${subs?'вкл':'выкл'}</i></button>
           <p className="muted">${R.current.backup?'Запасная линия':'Основная линия'} · ${mineN} ${plural(mineN,'реплика','реплики','реплик')}. Перебить Ворди можно, сказав громче; в наушниках — и тихо.</p></div>`:null}</div>`:null}</div>
-    ${assess?html`<p className="muted lc-note">Отвечай голосом, как получится — ошибки нормальны. Ворди начнёт с простого и постепенно усложнит.</p>`
-      :lesson&&phase==='connecting'?html`<p className="muted lc-note">Ворди коротко объяснит правило и даст задания — отвечай голосом. Ошибки попадут в повторение.</p>`:null}
+    ${assess?html`<p className="muted lc-note">Отвечай голосом. Ошибки допустимы: вопросы будут постепенно усложняться.</p>`
+      :lesson&&phase==='connecting'?html`<p className="muted lc-note">Ворди объяснит правило и даст задания. Отвечай голосом — ошибки попадут в повторение.</p>`:null}
     <div className="talk-goal" hidden=${!!(assess||lesson)}><span className="wrel-l">Употреби:</span>${targets.map(w=>html`<span key=${w.id} className=${'talk-t'+(used.includes(w.en.toLowerCase())?' ok':'')} title=${w.ru}>${used.includes(w.en.toLowerCase())?'✓ ':''}${w.en}</span>`)}</div>
     <div className=${'call-stage ph-'+(phase==='connecting'?'thinking':'listening')+(lesson?' with-board':'')}><div className="call-seat"><div className="call-bench" data-perch="call"></div></div>
       ${lesson&&!end?html`<${LessonBoard} b=${board} said=${meLine||((msgs.slice((board&&board.at)||0).filter(m=>m.who==='me').pop())||{}).text||''} onMisheard=${misheard}/>`:null}
-      ${subs&&!end?html`<p className="call-sub" aria-live="polite">${aiLine||([...msgs].reverse().find(m=>m.who==='ai')||{}).text||(phase==='connecting'?'Звоню Ворди…':'')}</p>`:null}
+      ${subs&&!end?html`<p className=${'call-sub'+(!aiLine&&(aiWait||subGap)?' wait':'')} aria-live="polite">${aiLine||(aiWait?html`<span className="call-dots" aria-label="Ворди говорит"><i></i><i></i><i></i></span>`:subGap?'Ворди ответил голосом — текст не пришёл.':([...msgs].reverse().find(m=>m.who==='ai')||{}).text||(phase==='connecting'?'Звоню Ворди…':''))}</p>`:null}
       ${!end&&!lesson&&meLine?html`<p className="call-live">${meLine}</p>`:null}
       ${fixes.length&&!end?html`<div className="t-fix live-fix"><s>${fixes[fixes.length-1].fix.wrong}</s> → <b>${fixes[fixes.length-1].fix.right}</b></div>`:null}</div>
     ${err&&!end?html`<p className="muted call-err">${err}</p>`:null}
@@ -5388,7 +5418,7 @@ function LiveCall({st,update,onExit,sc,onFallback,typed,tutor,hist,onMsgs,onMini
         <details className="call-log"><summary>Весь разговор</summary>${msgs.filter(m=>m.who!=='fix').map((m,i)=>html`<p key=${i}><b>${m.who==='ai'?'Ворди':'Ты'}:</b> ${m.text}</p>`)}</details>
         <${AiReport} what="live-звонок" text=${msgs.filter(m=>m.who!=='fix').map(m=>(m.who==='ai'?'AI: ':'Me: ')+m.text).join('\n')}/>
         <div className="actions">${lesson&&fixes.length?html`<button className="btn ghost" id="vl-review" onClick=${()=>{ const ids=fixes.map(m=>'fx-'+String(m.fix.right).trim().slice(0,80).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)); onExit(); setTimeout(()=>window.dispatchEvent(new CustomEvent('wordy:fixreview',{detail:{ids}})),400); }}>Закрепить ошибки</button>`:null}<button className="btn" onClick=${onExit}>Готово</button></div></div>`
-    :html`<div className="call-ctrl">${lesson&&!end?html`<div className=${'lb-dock'+(phase==='live'?'':' wait')}><div className="lb-quick" role="group" aria-label="Попросить Ворди">${[['🔁','Повтори','(Повтори, пожалуйста, последнее ещё раз — медленно и чётко.)'],['🤔','Не понял','(Я не понял. Объясни иначе: проще, по-русски, на другом примере.)'],['💡','Подсказка','(Дай подсказку к заданию, но не говори ответ.)']].map(([e,l,m])=>html`<button key=${l} className="lqb" id=${'lq-'+l} disabled=${phase!=='live'} onClick=${()=>{ if(l==='Подсказка'&&board&&board.hint&&!board.hintOn){ SFX('pop'); setBoard(b=>({...b,hintOn:true})); } else ask(m); }}><span aria-hidden="true">${e}</span><small>${l}</small></button>`)}
+    :html`<div className="call-ctrl">${lesson&&!end?html`<div className=${'lb-dock'+(phase==='live'?'':' wait')}><div className="lb-quick" role="group" aria-label="Попросить Ворди">${[['🔁','Повтори','(Повтори, пожалуйста, последнее ещё раз — медленно и чётко.)'],['🤔','Не понял','(Я не понял. Объясни иначе: проще, по-русски, на другом примере.)'],['💡','Подсказка','(Дай маленькую подсказку к заданию: какое время, форма или конструкция нужна, или первое слово. Не говори ответ и не переводи предложение целиком.)']].map(([e,l,m])=>html`<button key=${l} className="lqb" id=${'lq-'+l} disabled=${phase!=='live'} onClick=${()=>{ if(l==='Подсказка'&&board&&board.hint&&!board.hintOn){ SFX('pop'); setBoard(b=>({...b,hintOn:true})); } else ask(m); }}><span aria-hidden="true">${e}</span><small>${l}</small></button>`)}
           <button className="lqb" id="lq-kb" aria-pressed=${kb} onClick=${()=>{ SFX('tap'); setKb(v=>!v); setTimeout(()=>{ const t=document.getElementById('lesson-text'); if(t) t.scrollIntoView({block:'center',behavior:'smooth'}); },120); }}><span aria-hidden="true">⌨️</span><small>Написать</small></button></div>
         ${kb?html`<div className="talk-row lb-type"><input className="set-in" id="lesson-text" autoFocus value=${txt} placeholder="Напиши ответ…" onChange=${e=>setTxt(e.target.value)} onKeyDown=${e=>{ if(e.key==='Enter'){ e.preventDefault(); sendTxt(); } }} aria-label="Ответ текстом"/><button className="btn" id="lesson-send" disabled=${!txt.trim()} onClick=${sendTxt}>→</button></div>`:null}</div>`:null}<button className=${'mic-round'+(spk&&!muted?' hush':muted?' off':phase==='live'?' on':'')} id="live-mute" aria-pressed=${muted} aria-label=${spk&&!muted?'Перебить Ворди':muted?'Включить микрофон':'Выключить микрофон'} title=${spk&&!muted?'Перебить Ворди':muted?'Микрофон выключен':'Ворди слушает'} onClick=${()=>{ if(spk&&!muted){ hush(); return; } R.current.muted=!muted; setMuted(!muted); }}>${spk&&!muted?'✋':muted?'🔇':'🎙'}</button>
         ${assess?html`<button className="btn" id="lc-finish" disabled=${phase!=='live'||mineN<3} onClick=${()=>{ try{ R.current.session.send('(Please finish the level check now: call finish_assessment, then say a short goodbye.)'); }catch(e){} }}>${mineN<3?'Поговори ещё немного…':'Узнать уровень'}</button>`
@@ -5490,7 +5520,7 @@ function MockScreen({mk,st,update,onExit}){
 const TAB_LINES={games:'Поиграем? Тут игры со словами!',progress:'Смотри, сколько ты уже выучил!',settings:'Тут можно меня настроить.',shop:'Добро пожаловать ко мне домой! Обставим комнаты?'};
 /*ACC_START*/
 /* ================= ACCOUNTS: data layer (demo backend + Firebase backend, one API) ================= */
-const ACC_LIM={bio:300,task:10000,answer:20000,file:20*1024*1024,demoFile:1024*1024,title:120,comment:1000,feedback:4000,name:60,versions:20};
+const ACC_LIM={chat:1000,bio:300,task:10000,answer:20000,file:20*1024*1024,demoFile:1024*1024,title:120,comment:1000,feedback:4000,name:60,versions:20};
 const ACC_ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function accCode(){ let s=''; const a=new Uint32Array(6); try{ crypto.getRandomValues(a); }catch(e){ for(let i=0;i<6;i++) a[i]=Math.floor(Math.random()*1e9); }
   for(let i=0;i<6;i++) s+=ACC_ALPH[a[i]%ACC_ALPH.length]; return s.slice(0,3)+'-'+s.slice(3); }
@@ -5502,7 +5532,8 @@ function accCertCode(){ let s=''; const a=new Uint32Array(8); try{ crypto.getRan
 const ACC_PROVIDERS={google:{name:'Google',id:'google.com'},microsoft:{name:'Microsoft',id:'microsoft.com'}};
 const accProviders=()=>(window.WORDY_AUTH||[]).filter(k=>ACC_PROVIDERS[k]);
 const ACC_AVATARS=['navy','orange','green','plum','teal','rose','sand','slate'];
-const ACC_ERR=__WD[1293];
+const ACC_ERR=__WD[1204];
+Object.assign(ACC_ERR,__WD[1205]);
 const accErrText=e=>{ const k=(e&&e.code)||e; if(ACC_ERR[k]==='') return ''; return ACC_ERR[k]||((e&&e.message)?String(e.message).slice(0,140):'Что-то пошло не так. Попробуй ещё раз.'); };
 const accE=code=>{ const e=new Error(ACC_ERR[code]||code); e.code=code; return e; };
 
@@ -5512,6 +5543,18 @@ function quizClean(q){ q=q||{}; const qs=(Array.isArray(q.qs)?q.qs:[]).slice(0,Q
     return {q:String(x.q||'').trim().slice(0,QUIZ_LIM.q),opts,c:Math.max(0,Math.min(opts.length-1,x.c|0)),time:[10,20,30,60].includes(+x.time)?+x.time:20,why:String(x.why||'').slice(0,300)}; }).filter(x=>x.q&&x.opts.length>=2);
   return {title:String(q.title||'').trim().slice(0,ACC_LIM.title)||'Викторина',qs}; }
 
+/* tests: answers are {"0":2,"1":0,…} — question number → chosen option; the score is shown out of 100 */
+const testAns=(ans,n)=>{ const o={}; Object.entries(ans||{}).forEach(([k,v])=>{ const i=+k, c=+v; if(Number.isInteger(i)&&i>=0&&i<n&&Number.isInteger(c)&&c>=0&&c<4) o[String(i)]=c; }); return o; };
+const testKeyOf=x=>({k:Object.fromEntries(x.qs.map((q,i)=>[String(i),q.c])),why:Object.fromEntries(x.qs.map((q,i)=>[String(i),q.why||'']))});
+const testPct=r=>r&&r.n?Math.round(100*(r.correct||0)/r.n):0;
+/* test options: a due date (the whole day, like homework) and minutes per attempt (0 = no timer) */
+const TEST_LIMITS=[0,10,15,20,30,45];
+const testOpts=o=>{ const due=/^\d{4}-\d{2}-\d{2}$/.test(String(o&&o.due||''))?String(o.due):''; const lim=TEST_LIMITS.includes(+(o&&o.limit))?+o.limit:0; return {due,limit:lim}; };
+const testLate=(t,now)=>{ const d=accDue(t&&t.due,now); return !!(d&&d.overdue); };
+const testCanTake=t=>!!t&&t.open&&!testLate(t);
+const TEST_GRACE=30000; /* sending takes a moment: the server allows half a minute past the timer */
+const testTone=p=>p>=80?'good':p>=50?'mid':'low';
+const chatText=t=>{ t=String(t||'').trim().slice(0,ACC_LIM.chat); if(!t) throw accE('limit/empty'); return t; };
 const fbClean=f=>{ f=f||{}; const text=String(f.text||'').trim().slice(0,2000); if(text.length<5) throw accE('limit/text');
   return {kind:['idea','ai'].includes(f.kind)?f.kind:'bug',text,contact:String(f.contact||'').slice(0,120),page:String(f.page||'').slice(0,120),level:String(f.level||'').slice(0,4),ua:String(f.ua||'').slice(0,160)}; };
 
@@ -5520,7 +5563,7 @@ function makeMemBackend(opts){ opts=opts||{};
   const KEY=opts.key||'wordy.accdb', SK=KEY+'.sess';
   const now=()=>Date.now()+((window.__accClock)||0);
   let db; try{ db=JSON.parse(localStorage.getItem(KEY))||null; }catch(e){ db=null; }
-  db=db||{}; ['users','groups','codes','members','asg','subs','state','invites','quizzes','games','gkeys','players','feedback','certs'].forEach(k=>{ db[k]=db[k]||{}; });
+  db=db||{}; ['users','groups','codes','members','asg','subs','state','invites','quizzes','games','gkeys','players','feedback','certs','tests','tkeys','tres','tstart','chat','dms','dmsg'].forEach(k=>{ db[k]=db[k]||{}; });
   let me=null; try{ me=sessionStorage.getItem(SK)||localStorage.getItem(SK)||null; }catch(e){}
   const subs=new Set(), authSubs=new Set();
   const persist=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(db)); }catch(e){} };
@@ -5534,6 +5577,8 @@ function makeMemBackend(opts){ opts=opts||{};
   const need=()=>{ const u=user(); if(!u) throw accE('auth/required'); return u; };
   const teacherOf=(gid,u)=>{ const g=db.groups[gid]; if(!g||g.teacher!==u.uid) throw accE('permission-denied'); return g; };
   const memberOf=(gid,u)=>{ if(!(db.members[gid]||{})[u.uid]) throw accE('permission-denied'); };
+  const inG=(gid,uid)=>!!db.groups[gid]&&(db.groups[gid].teacher===uid||!!(db.members[gid]||{})[uid]);
+  const canSee=(gid,u)=>!!u&&inG(gid,u.uid);
   const hash=s=>{ let x=5381; for(const c of String(s)) x=((x*33)^c.charCodeAt(0))>>>0; return x.toString(36); };
   const fireAuth=()=>{ const u=user(); authSubs.forEach(f=>{ try{ f(u); }catch(e){} }); };
   const api={ mode:'demo',
@@ -5581,10 +5626,10 @@ function makeMemBackend(opts){ opts=opts||{};
     async ensureCode(gid){ const u=need(); const g=teacherOf(gid,u); if(!g.code||g.codeExp<=now()) return api.newCode(gid); return {code:g.code,exp:g.codeExp}; },
     myGroups(cb){ return watch(()=>{ const u=user(); if(!u) return cb([]);
       const ids=u.role==='teacher'?Object.keys(db.groups).filter(k=>db.groups[k].teacher===u.uid):(u.groups||[]).filter(k=>db.groups[k]);
-      cb(ids.map(id=>{ const g=db.groups[id]; const o={id,name:g.name,teacherName:g.teacherName,teacherBio:g.teacherBio||'',teacherAvatar:g.teacherAvatar||null,createdAt:g.createdAt,count:Object.keys(db.members[id]||{}).length};
+      cb(ids.map(id=>{ const g=db.groups[id]; const o={id,name:g.name,teacher:g.teacher,dmOff:!!g.dmOff,teacherName:g.teacherName,teacherBio:g.teacherBio||'',teacherAvatar:g.teacherAvatar||null,createdAt:g.createdAt,count:Object.keys(db.members[id]||{}).length};
         if(u.role==='teacher'){ o.code=g.code; o.codeExp=g.codeExp; } return o; }).sort((a,b)=>b.createdAt-a.createdAt)); }); },
     members(gid,cb){ return watch(()=>{ const u=user(); if(!u) return cb([]); const g=db.groups[gid]; if(!g) return cb([]);
-      const all=db.members[gid]||{}; const ok=g.teacher===u.uid; cb(Object.entries(all).filter(([id])=>ok||id===u.uid).map(([id,m])=>({uid:id,...cl(m)})).sort((a,b)=>(a.name||'').localeCompare(b.name||''))); }); },
+      const all=db.members[gid]||{}; const ok=g.teacher===u.uid||!!all[u.uid]; cb(Object.entries(all).filter(([id])=>ok||id===u.uid).map(([id,m])=>({uid:id,...cl(m)})).sort((a,b)=>(a.name||'').localeCompare(b.name||''))); }); },
     async joinByCode(code){ const u=need(); if(u.role!=='student') throw accE('role/student'); const c=db.codes[accNormCode(code)]; if(!c) throw accE('code/invalid'); if(c.exp<=now()) throw accE('code/expired');
       const gid=c.group; if((db.members[gid]||{})[u.uid]) throw accE('code/already');
       db.members[gid][u.uid]={name:u.name,bio:u.bio||'',avatar:u.avatar||null,code:accNormCode(code),joinedAt:now(),stats:{},grant:{}}; const x=db.users[u.uid]; x.groups=[...new Set([...(x.groups||[]),gid])]; emit(); fireAuth(); return gid; },
@@ -5645,9 +5690,43 @@ function makeMemBackend(opts){ opts=opts||{};
     players(gid,id,cb){ return watch(()=>{ const u=user(); if(!u||(db.groups[gid]||{}).teacher!==u.uid) return cb([]); cb(Object.entries(db.players[id]||{}).map(([uid,p])=>({uid,...cl(p)}))); }); },
     async joinGame(gid,id){ const u=need(); memberOf(gid,u); const P=db.players[id]; if(!P||!db.games[id]||db.games[id].state==='end') throw accE('game/none'); if(!P[u.uid]) P[u.uid]={name:u.name,ans:{},joinedAt:now()}; emit(); },
     async answer(gid,id,qi,a,t){ const u=need(); memberOf(gid,u); const p=(db.players[id]||{})[u.uid]; if(!p) throw accE('game/none'); if(p.ans[qi]) return; p.ans[qi]={a,t:Math.max(0,Math.round(t))}; emit(); },
+    /* tests: the questions are open to the group, the key lives apart; here the score is counted directly (on the site the Firestore rules check it) */
+    tests(gid,cb){ return watch(()=>{ const u=user(); if(!canSee(gid,u)) return cb([]); cb(Object.entries(db.tests[gid]||{}).map(([id,t])=>({id,...cl(t)})).sort((a,b)=>b.createdAt-a.createdAt)); }); },
+    async createTest(gid,quiz,opts){ const u=need(); teacherOf(gid,u); const x=quizClean(quiz); if(!x.qs.length) throw accE('limit/text'); const id='t'+accId(); const o=testOpts(opts);
+      (db.tests[gid]=db.tests[gid]||{})[id]={title:x.title,n:x.qs.length,qs:x.qs.map(q=>({q:q.q,opts:q.opts})),open:true,reveal:false,createdAt:now(),due:o.due||null,dueAt:o.due?accDue(o.due).end:null,limit:o.limit};
+      db.tkeys[gid+'/'+id]=testKeyOf(x); db.tres[gid+'/'+id]={}; emit(); return id; },
+    async updateTest(gid,tid,patch){ const u=need(); teacherOf(gid,u); const t=(db.tests[gid]||{})[tid]; if(!t) throw accE('test/none'); ['open','reveal'].forEach(k=>{ if(patch[k]!==undefined) t[k]=!!patch[k]; }); emit(); },
+    async deleteTest(gid,tid){ const u=need(); teacherOf(gid,u); if(db.tests[gid]) delete db.tests[gid][tid]; delete db.tkeys[gid+'/'+tid]; delete db.tres[gid+'/'+tid]; delete db.tstart[gid+'/'+tid]; emit(); },
+    testStart(gid,tid,cb){ return watch(()=>{ const u=user(); const st=u&&(db.tstart[gid+'/'+tid]||{})[u.uid]; cb(st?{at:st}:null); }); },
+    async startTest(gid,tid){ const u=need(); memberOf(gid,u); const t=(db.tests[gid]||{})[tid]; if(!t) throw accE('test/none'); if(!t.open) throw accE('test/closed'); if(t.dueAt&&now()>t.dueAt) throw accE('test/late');
+      const S=(db.tstart[gid+'/'+tid]=db.tstart[gid+'/'+tid]||{}); if(!S[u.uid]){ S[u.uid]=now(); emit(); } return S[u.uid]; },
+    testKey(gid,tid,cb){ return watch(()=>{ const u=user(); const t=(db.tests[gid]||{})[tid]; if(!u||!t) return cb(null); const ok=(db.groups[gid]||{}).teacher===u.uid||(t.reveal&&!!(db.members[gid]||{})[u.uid]); cb(ok?cl(db.tkeys[gid+'/'+tid]||null):null); }); },
+    testScores(gid,tid,cb){ return watch(()=>{ const u=user(); if(!canSee(gid,u)) return cb([]); cb(Object.entries(db.tres[gid+'/'+tid]||{}).map(([uid,r])=>({uid,name:r.name,correct:r.correct,n:r.n,at:r.at}))); }); },
+    testResults(gid,tid,cb){ return watch(()=>{ const u=user(); if(!canSee(gid,u)) return cb([]); const T=(db.groups[gid]||{}).teacher===u.uid; cb(Object.entries(db.tres[gid+'/'+tid]||{}).filter(([id])=>T||id===u.uid).map(([uid,r])=>({uid,...cl(r)}))); }); },
+    async submitTest(gid,tid,ans){ const u=need(); memberOf(gid,u); const t=(db.tests[gid]||{})[tid]; if(!t) throw accE('test/none'); if(!t.open) throw accE('test/closed'); if(t.dueAt&&now()>t.dueAt) throw accE('test/late');
+      if(t.limit){ const st=(db.tstart[gid+'/'+tid]||{})[u.uid]; if(!st||now()>st+t.limit*60000+TEST_GRACE) throw accE('test/time'); }
+      const R=(db.tres[gid+'/'+tid]=db.tres[gid+'/'+tid]||{}); if(R[u.uid]) throw accE('test/done');
+      const a=testAns(ans,t.n), k=(db.tkeys[gid+'/'+tid]||{}).k||{}; const correct=Object.keys(a).filter(i=>a[i]===k[i]).length;
+      R[u.uid]={ans:a,correct,n:t.n,name:u.name,at:now()}; emit(); return {correct,n:t.n}; },
+    /* group chat and private messages between people of one group */
+    chat(gid,cb){ return watch(()=>{ const u=user(); if(!canSee(gid,u)) return cb([]); cb(Object.entries(db.chat[gid]||{}).map(([id,m])=>({id,...cl(m)})).sort((a,b)=>a.at-b.at).slice(-150)); }); },
+    chatLast(gid,cb){ return watch(()=>{ const u=user(); if(!canSee(gid,u)) return cb(null); const l=Object.values(db.chat[gid]||{}).sort((a,b)=>b.at-a.at)[0]; cb(l?cl(l):null); }); },
+    async sendChat(gid,text){ const u=need(); if(!canSee(gid,u)) throw accE('permission-denied'); text=chatText(text); (db.chat[gid]=db.chat[gid]||{})['c'+accId()]={uid:u.uid,name:u.name,text,at:now()}; emit(); },
+    async deleteChat(gid,id){ const u=need(); const m=(db.chat[gid]||{})[id]; if(!m) return; if(m.uid!==u.uid&&(db.groups[gid]||{}).teacher!==u.uid) throw accE('permission-denied'); delete db.chat[gid][id]; emit(); },
+    async setDmOff(gid,off){ const u=need(); const g=teacherOf(gid,u); g.dmOff=!!off; emit(); },
+    async openDm(gid,other,otherName){ const u=need(); const g=db.groups[gid]; if(!g||other===u.uid||!inG(gid,u.uid)||!inG(gid,other)) throw accE('permission-denied');
+      if(g.dmOff&&g.teacher!==u.uid&&g.teacher!==other) throw accE('dm/off');
+      const users=[u.uid,other].sort(), id=users.join('_'); if(!db.dms[id]){ db.dms[id]={users,gid,names:{[u.uid]:u.name,[other]:String(otherName||'').slice(0,60)},last:'',lastBy:'',at:now(),seen:{}}; emit(); } return id; },
+    myDms(cb){ return watch(()=>{ const u=user(); if(!u) return cb([]); cb(Object.entries(db.dms).filter(([,d])=>d.users.includes(u.uid)).map(([id,d])=>({id,...cl(d)})).sort((a,b)=>b.at-a.at)); }); },
+    dm(id,cb){ return watch(()=>{ const u=user(); const d=db.dms[id]; cb(u&&d&&d.users.includes(u.uid)?{id,...cl(d)}:null); }); },
+    dmMsgs(id,cb){ return watch(()=>{ const u=user(); const d=db.dms[id]; if(!u||!d||!d.users.includes(u.uid)) return cb([]); cb(Object.entries(db.dmsg[id]||{}).map(([mid,m])=>({id:mid,...cl(m)})).sort((a,b)=>a.at-b.at).slice(-200)); }); },
+    async sendDm(id,text){ const u=need(); const d=db.dms[id]; if(!d||!d.users.includes(u.uid)) throw accE('permission-denied'); text=chatText(text);
+      (db.dmsg[id]=db.dmsg[id]||{})['m'+accId()]={uid:u.uid,text,at:now()}; d.last=text.slice(0,120); d.lastBy=u.uid; d.at=now(); d.names={...(d.names||{}),[u.uid]:u.name}; d.seen={...(d.seen||{}),[u.uid]:now()}; emit(); },
+    async seenDm(id){ const u=user(); const d=db.dms[id]; if(!u||!d||!d.users.includes(u.uid)) return; d.seen={...(d.seen||{}),[u.uid]:now()}; emit(); },
+    async deleteDm(id,mid){ const u=need(); const m=(db.dmsg[id]||{})[mid]; if(!m||m.uid!==u.uid) throw accE('permission-denied'); delete db.dmsg[id][mid]; emit(); },
     async loadState(){ const u=user(); if(!u) return null; return db.state[u.uid]?cl(db.state[u.uid]):null; },
     async saveState(data){ const u=user(); if(!u) return; db.state[u.uid]={data,at:now()}; persist(); },
-    _db:()=>db, _reset(){ db={}; ['users','groups','codes','members','asg','subs','state','invites','quizzes','games','gkeys','players'].forEach(k=>db[k]={}); setMe(null); emit(); fireAuth(); } };
+    _db:()=>db, _reset(){ db={}; ['users','groups','codes','members','asg','subs','state','invites','quizzes','games','gkeys','players','tests','tkeys','tres','tstart','chat','dms','dmsg'].forEach(k=>db[k]={}); setMe(null); emit(); fireAuth(); } };
   return api; }
 
 /* ---------- Firebase backend (compat SDK, loaded by the site's index.html) ---------- */
@@ -5667,7 +5746,8 @@ function makeFirebaseBackend(cfg){ const fb=window.firebase; const app=fb.apps&&
   const need=()=>{ if(!prof) throw accE('auth/required'); return prof; };
   const ms=t=>t&&t.toMillis?t.toMillis():(t||0);
   const doc=s=>({id:s.id,...s.data()});
-  const fix=o=>{ const r={...o}; ['createdAt','updatedAt','submittedAt','reviewedAt','joinedAt','codeExp'].forEach(k=>{ if(r[k]!=null) r[k]=ms(r[k]); }); if(r.versions) r.versions=r.versions.map(v=>({...v,at:ms(v.at)})); return r; };
+  const dmFix=d=>{ const r={...d,at:ms(d.at)}; r.seen={}; Object.entries(d.seen||{}).forEach(([k,v])=>{ r.seen[k]=ms(v); }); return r; };
+  const fix=o=>{ const r={...o}; ['createdAt','updatedAt','submittedAt','reviewedAt','joinedAt','codeExp','at','dueAt'].forEach(k=>{ if(r[k]!=null) r[k]=ms(r[k]); }); if(r.versions) r.versions=r.versions.map(v=>({...v,at:ms(v.at)})); return r; };
   const api={ mode:'firebase',
     onAuth(cb){ authSubs.add(cb); setTimeout(()=>cb(out()),0); return ()=>authSubs.delete(cb); },
     async signUp({email,password,name,role}){ if(role!=='teacher'&&role!=='student') throw accE('permission-denied'); const c=await auth.createUserWithEmailAndPassword(String(email).trim(),password);
@@ -5718,14 +5798,22 @@ function makeFirebaseBackend(cfg){ const fb=window.firebase; const app=fb.apps&&
     async newCode(gid){ const u=need(); const g=(await db.doc('groups/'+gid).get()).data()||{}; const code=accCode(), exp=TS.fromMillis(accDayEnd(Date.now()));
       const b=db.batch(); if(g.code) b.delete(db.doc('joinCodes/'+g.code)); b.set(db.doc('joinCodes/'+code),{group:gid,teacher:u.uid,exp}); b.update(db.doc('groups/'+gid),{code,codeExp:exp}); await b.commit(); return {code,exp:exp.toMillis()}; },
     async ensureCode(gid){ const g=(await db.doc('groups/'+gid).get()).data()||{}; if(!g.code||ms(g.codeExp)<=Date.now()) return api.newCode(gid); return {code:g.code,exp:ms(g.codeExp)}; },
+    /* the group card shows how many students joined: counted from the members list (the group document itself has no counter) */
     myGroups(cb){ const u=prof; if(!u) { cb([]); return ()=>{}; }
-      if(u.role==='teacher') return db.collection('groups').where('teacher','==',u.uid).onSnapshot(q=>cb(q.docs.map(d=>fix(doc(d))).sort((a,b)=>b.createdAt-a.createdAt)),()=>cb([]));
-      const uns=[], map={}; const emit=()=>cb(Object.values(map).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt));
-      (u.groups||[]).forEach(g=>uns.push(db.doc('groups/'+g).onSnapshot(s=>{ map[g]=s.exists?fix(doc(s)):null; emit(); },()=>{ map[g]=null; emit(); }))); if(!(u.groups||[]).length) cb([]);
-      return ()=>uns.forEach(f=>f()); },
-    members(gid,cb){ const u=prof; if(!u){ cb([]); return ()=>{}; } const q=u.role==='teacher'?db.collection('groups/'+gid+'/members'):null;
-      if(q) return q.onSnapshot(s=>cb(s.docs.map(d=>({uid:d.id,...fix(d.data())})).sort((a,b)=>(a.name||'').localeCompare(b.name||''))),()=>cb([]));
-      return db.doc('groups/'+gid+'/members/'+u.uid).onSnapshot(s=>cb(s.exists?[{uid:s.id,...fix(s.data())}]:[]),()=>cb([])); },
+      const cnt={}, cu={}; let last=[];
+      const out=()=>cb(last.map(g=>({...g,count:cnt[g.id]!=null?cnt[g.id]:(g.count||0)})));
+      const track=ids=>{ ids.forEach(id=>{ if(!cu[id]){ cu[id]=()=>{}; const un=db.collection('groups/'+id+'/members').onSnapshot(q=>{ cnt[id]=q.size; out(); },()=>{}); cu[id]=un; } });
+        Object.keys(cu).forEach(id=>{ if(!ids.includes(id)){ try{ cu[id](); }catch(e){} delete cu[id]; } }); };
+      const set=list=>{ last=list; track(list.map(g=>g.id)); out(); };
+      let un=()=>{};
+      if(u.role==='teacher') un=db.collection('groups').where('teacher','==',u.uid).onSnapshot(q=>set(q.docs.map(d=>fix(doc(d))).sort((a,b)=>b.createdAt-a.createdAt)),()=>cb([]));
+      else { const uns=[], map={}; const emit=()=>set(Object.values(map).filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt));
+        (u.groups||[]).forEach(g=>uns.push(db.doc('groups/'+g).onSnapshot(s=>{ map[g]=s.exists?fix(doc(s)):null; emit(); },()=>{ map[g]=null; emit(); }))); if(!(u.groups||[]).length) cb([]); un=()=>uns.forEach(f=>f()); }
+      return ()=>{ un(); Object.values(cu).forEach(f=>{ try{ f(); }catch(e){} }); }; },
+    members(gid,cb){ const u=prof; if(!u){ cb([]); return ()=>{}; } let un=null;
+      const own=()=>db.doc('groups/'+gid+'/members/'+u.uid).onSnapshot(s=>cb(s.exists?[{uid:s.id,...fix(s.data())}]:[]),()=>cb([]));
+      un=db.collection('groups/'+gid+'/members').onSnapshot(s=>cb(s.docs.map(d=>({uid:d.id,...fix(d.data())})).sort((a,b)=>(a.name||'').localeCompare(b.name||''))),()=>{ un=u.role==='teacher'?(cb([]),null):own(); });
+      return ()=>{ un&&un(); }; },
     async joinByCode(code){ const u=need(); if(u.role!=='student') throw accE('role/student'); code=accNormCode(code); const c=await db.doc('joinCodes/'+code).get().catch(()=>null);
       if(!c||!c.exists) throw accE('code/invalid'); const d=c.data(); if(ms(d.exp)<=Date.now()) throw accE('code/expired'); if((u.groups||[]).includes(d.group)) throw accE('code/already');
       await db.doc('groups/'+d.group+'/members/'+u.uid).set({name:u.name,bio:u.bio||'',avatar:u.avatar||null,code,joinedAt:FV.serverTimestamp(),stats:{},grant:{}});
@@ -5781,6 +5869,51 @@ function makeFirebaseBackend(cfg){ const fb=window.firebase; const app=fb.apps&&
     players(gid,id,cb){ return db.collection('groups/'+gid+'/games/'+id+'/players').onSnapshot(q=>cb(q.docs.map(d=>({uid:d.id,...d.data()}))),()=>cb([])); },
     async joinGame(gid,id){ const u=need(); const ref=db.doc('groups/'+gid+'/games/'+id+'/players/'+u.uid); const s=await ref.get().catch(()=>null); if(!s||!s.exists) await ref.set({name:u.name,ans:{},joinedAt:Date.now()}); },
     async answer(gid,id,qi,a,t){ const u=need(); await db.doc('groups/'+gid+'/games/'+id+'/players/'+u.uid).update({['ans.'+qi]:{a,t:Math.max(0,Math.round(t))}}); },
+    /* tests: questions in tests/{t}, the key in tests/{t}/key/k (teacher only, or everyone after «show answers»).
+       The rules check the score against the key, so the app proposes each possible score until one is accepted. */
+    tests(gid,cb){ return db.collection('groups/'+gid+'/tests').orderBy('createdAt','desc').onSnapshot(q=>cb(q.docs.map(d=>fix(doc(d)))),()=>cb([])); },
+    async createTest(gid,quiz,opts){ need(); const x=quizClean(quiz); if(!x.qs.length) throw accE('limit/text'); const o=testOpts(opts); const ref=db.collection('groups/'+gid+'/tests').doc(); const b=db.batch();
+      b.set(ref,{title:x.title,n:x.qs.length,qs:x.qs.map(q=>({q:q.q,opts:q.opts})),open:true,reveal:false,createdAt:FV.serverTimestamp(),due:o.due||null,dueAt:o.due?TS.fromMillis(accDue(o.due).end):null,limit:o.limit});
+      b.set(db.doc('groups/'+gid+'/tests/'+ref.id+'/key/k'),testKeyOf(x)); await b.commit(); return ref.id; },
+    async updateTest(gid,tid,patch){ const p={}; ['open','reveal'].forEach(k=>{ if(patch[k]!==undefined) p[k]=!!patch[k]; }); await db.doc('groups/'+gid+'/tests/'+tid).update(p); },
+    async deleteTest(gid,tid){ const base='groups/'+gid+'/tests/'+tid;
+      for(const c of ['scores','results','starts']){ const q=await db.collection(base+'/'+c).get().catch(()=>null); if(q) await Promise.all(q.docs.map(d=>d.ref.delete().catch(()=>{}))); }
+      await db.doc(base+'/key/k').delete().catch(()=>{}); await db.doc(base).delete(); },
+    /* timed test: the start time is written by the server, and the rules accept answers only until start + limit */
+    testStart(gid,tid,cb){ const u=prof; if(!u){ cb(null); return ()=>{}; } return db.doc('groups/'+gid+'/tests/'+tid+'/starts/'+u.uid).onSnapshot(s=>cb(s.exists&&!s.metadata.hasPendingWrites?{at:ms(s.data().at)}:null),()=>cb(null)); },
+    async startTest(gid,tid){ const u=need(); const ref=db.doc('groups/'+gid+'/tests/'+tid+'/starts/'+u.uid); const s=await ref.get().catch(()=>null);
+      if(s&&s.exists) return ms(s.data().at); await ref.set({at:FV.serverTimestamp()}); const s2=await ref.get(); return ms(s2.data({serverTimestamps:'estimate'}).at); },
+    testKey(gid,tid,cb){ return db.doc('groups/'+gid+'/tests/'+tid+'/key/k').onSnapshot(s=>cb(s.exists?s.data():null),()=>cb(null)); },
+    /* while a submit is being checked, a refused try shows up locally for a moment: only confirmed scores are shown */
+    testScores(gid,tid,cb){ return db.collection('groups/'+gid+'/tests/'+tid+'/scores').onSnapshot({includeMetadataChanges:true},q=>cb(q.docs.filter(d=>!d.metadata.hasPendingWrites).map(d=>({uid:d.id,...fix(d.data({serverTimestamps:'estimate'}))}))),()=>cb([])); },
+    testResults(gid,tid,cb){ const u=prof; if(!u){ cb([]); return ()=>{}; } const base='groups/'+gid+'/tests/'+tid+'/results';
+      if(u.role==='teacher') return db.collection(base).onSnapshot({includeMetadataChanges:true},q=>cb(q.docs.filter(d=>!d.metadata.hasPendingWrites).map(d=>({uid:d.id,...fix(d.data({serverTimestamps:'estimate'}))}))),()=>cb([]));
+      return db.doc(base+'/'+u.uid).onSnapshot({includeMetadataChanges:true},s=>cb(s.exists&&!s.metadata.hasPendingWrites?[{uid:s.id,...fix(s.data({serverTimestamps:'estimate'}))}]:[]),()=>cb([])); },
+    async submitTest(gid,tid,ans){ const u=need(); const base='groups/'+gid+'/tests/'+tid; const ts=await db.doc(base).get();
+      if(!ts.exists) throw accE('test/none'); const t=ts.data(); if(!t.open) throw accE('test/closed'); if(t.dueAt&&ms(t.dueAt)<Date.now()) throw accE('test/late');
+      const had=await db.doc(base+'/results/'+u.uid).get().catch(()=>null); if(had&&had.exists) throw accE('test/done');
+      const n=t.n, a=testAns(ans,n); let err=null;
+      for(let c=0;c<=n;c++){ const b=db.batch();
+        b.set(db.doc(base+'/results/'+u.uid),{ans:a,correct:c,n,name:u.name,at:FV.serverTimestamp()});
+        b.set(db.doc(base+'/scores/'+u.uid),{correct:c,n,name:u.name,at:FV.serverTimestamp()});
+        try{ await b.commit(); return {correct:c,n}; }catch(e){ err=e; if(e&&e.code&&e.code!=='permission-denied') throw e; } }
+      if(t.limit) throw accE('test/time'); throw err||accE('permission-denied'); },
+    /* chats: groups/{g}/chat for the whole group, dms/{uidA_uidB}/msgs for two people of one group */
+    chat(gid,cb){ return db.collection('groups/'+gid+'/chat').orderBy('at','desc').limit(150).onSnapshot(q=>cb(q.docs.map(d=>({id:d.id,...fix(d.data({serverTimestamps:'estimate'}))})).reverse()),()=>cb([])); },
+    chatLast(gid,cb){ return db.collection('groups/'+gid+'/chat').orderBy('at','desc').limit(1).onSnapshot(q=>cb(q.docs[0]?fix(q.docs[0].data({serverTimestamps:'estimate'})):null),()=>cb(null)); },
+    async sendChat(gid,text){ const u=need(); await db.collection('groups/'+gid+'/chat').add({uid:u.uid,name:u.name,text:chatText(text),at:FV.serverTimestamp()}); },
+    async deleteChat(gid,id){ await db.doc('groups/'+gid+'/chat/'+id).delete(); },
+    async setDmOff(gid,off){ await db.doc('groups/'+gid).update({dmOff:!!off}); },
+    async openDm(gid,other,otherName){ const u=need(); if(!other||other===u.uid) throw accE('permission-denied'); const users=[u.uid,other].sort(), id=users.join('_'); const ref=db.doc('dms/'+id);
+      const s=await ref.get().catch(()=>null); if(!s||!s.exists){ try{ await ref.set({users,gid,names:{[u.uid]:u.name,[other]:String(otherName||'').slice(0,60)},last:'',lastBy:'',at:FV.serverTimestamp(),seen:{}}); }catch(e){ if(e&&e.code==='permission-denied') throw accE('dm/off'); throw e; } }
+      return id; },
+    myDms(cb){ const u=prof; if(!u){ cb([]); return ()=>{}; } return db.collection('dms').where('users','array-contains',u.uid).onSnapshot(q=>cb(q.docs.map(d=>dmFix({id:d.id,...d.data({serverTimestamps:'estimate'})})).sort((a,b)=>b.at-a.at)),()=>cb([])); },
+    dm(id,cb){ return db.doc('dms/'+id).onSnapshot(s=>cb(s.exists?dmFix({id:s.id,...s.data({serverTimestamps:'estimate'})}):null),()=>cb(null)); },
+    dmMsgs(id,cb){ return db.collection('dms/'+id+'/msgs').orderBy('at','desc').limit(200).onSnapshot(q=>cb(q.docs.map(d=>({id:d.id,...fix(d.data({serverTimestamps:'estimate'}))})).reverse()),()=>cb([])); },
+    async sendDm(id,text){ const u=need(); text=chatText(text); const b=db.batch(); b.set(db.collection('dms/'+id+'/msgs').doc(),{uid:u.uid,text,at:FV.serverTimestamp()});
+      b.update(db.doc('dms/'+id),{last:text.slice(0,120),lastBy:u.uid,at:FV.serverTimestamp(),['names.'+u.uid]:u.name,['seen.'+u.uid]:FV.serverTimestamp()}); await b.commit(); },
+    async seenDm(id){ const u=prof; if(!u) return; await db.doc('dms/'+id).update({['seen.'+u.uid]:FV.serverTimestamp()}).catch(()=>{}); },
+    async deleteDm(id,mid){ await db.doc('dms/'+id+'/msgs/'+mid).delete(); },
     async loadState(){ const u=prof; if(!u) return null; const s=await db.doc('users/'+u.uid+'/private/state').get().catch(()=>null); return s&&s.exists?{data:s.data().data,at:ms(s.data().at)}:null; },
     async saveState(data){ const u=prof; if(!u) return; await db.doc('users/'+u.uid+'/private/state').set({data,at:FV.serverTimestamp()}); } };
   return api; }
@@ -5829,7 +5962,7 @@ function AccAuth({be,demo}){ const [tab,setTab]=useState('in'), [email,setEmail]
       <label>Пароль<span className="acc-pass"><input id="acc-pass" type=${showPass?'text':'password'} value=${pass} autoComplete=${tab==='in'?'current-password':'new-password'} autoCapitalize="off" autoCorrect="off" spellCheck=${false} onChange=${e=>setPass(e.target.value)} placeholder="Минимум 6 символов"/>
         <button type="button" className="acc-eye" id="acc-eye" aria-label=${showPass?'Скрыть пароль':'Показать пароль'} aria-pressed=${showPass} onClick=${()=>setShowPass(v=>!v)}>${showPass?html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7-.4 1-1.3 2.4-2.6 3.7M6.6 6.6C4.4 8 2.8 10.1 2 12c1 2.5 5 7 10 7 1.9 0 3.6-.6 5-1.5"/></svg>`:html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`}</button></span></label>
       <${AccErr} e=${err}/>
-      ${tab==='up'?html`<p className="muted acc-note">Роль выбирается один раз. Сменить её потом нельзя — так ученик не сможет сделать себя учителем.</p>`:null}
+      ${tab==='up'?html`<p className="muted acc-note">Роль выбирается один раз и не меняется.</p>`:null}
       <button className="btn wide" id="acc-go" type="submit" disabled=${!ok||busy}>${busy?'Подожди…':tab==='in'?'Войти':'Создать аккаунт'}</button>
       ${tab==='in'?html`<button type="button" className="link-btn" id="acc-reset" onClick=${()=>{ SFX('tap'); setTab('reset'); setErr(null); }}>Забыл пароль</button>`:null}
     </form></section>`; }
@@ -5936,7 +6069,7 @@ function AccountPage({be,user,st,onBack}){ const T=user.role==='teacher', demo=b
     <//>
 
     <${AccSec} title="Какие данные хранит Wordy" id="ap-privacy">
-      <p className="muted">Имя, email, роль, «о себе», твои группы, задания и ответы, прогресс в обучении. ${T?'Ученики твоих групп видят твоё имя, цвет аватара и «о себе».':'Учитель группы видит твоё имя, «о себе», прогресс и ответы на его задания. Другие ученики видят только твоё имя в таблице лидеров викторины.'} Пароль Wordy не видит: им занимается Google Firebase.</p>
+      <p className="muted">Имя, email, роль, «о себе», твои группы, задания и ответы, прогресс в обучении. ${T?'Ученики твоих групп видят твоё имя, цвет аватара и «о себе».':'Учитель группы видит твоё имя, «о себе», прогресс и ответы на его задания. Другие ученики видят только твоё имя в таблице лидеров викторины.'} Пароль Wordy не видит и не хранит.</p>
     <//>
 
     <div className="acc-card acc-sec"><div className="actions ap-out"><button className="btn ghost" id="ap-out" onClick=${()=>{ SFX('tap'); be.signOut(); }}>Выйти из аккаунта</button></div></div>
@@ -5964,12 +6097,13 @@ function TeacherHome({be,user,open,openProfile}){ const groups=useLive(cb=>be.my
     <div className="acc-card"><b>Новая группа</b><small className="muted">Для индивидуального ученика создай группу с его именем.</small><div className="acc-row"><input id="g-name" value=${name} maxLength="80" placeholder="Например, Интенсив IELTS или Айбек — индивидуально" onChange=${e=>setName(e.target.value)} onKeyDown=${e=>{ if(e.key==='Enter'&&name.trim()) create(); }}/><button className="btn" id="g-create" disabled=${!name.trim()||busy} onClick=${create}>Создать</button></div><${AccErr} e=${err}/></div>
     ${groups==null?html`<p className="muted">Загрузка…</p>`:!groups.length?html`<p className="empty">Групп пока нет. Создай первую — у неё будет свой код для учеников.</p>`
       :html`<ul className="acc-list">${groups.map(g=>html`<li key=${g.id}><button className="acc-item" id=${'g-'+g.id} onClick=${()=>{ SFX('pop'); open(g.id); }}><div><b>${g.name}</b><small className="muted">${g.count||0} ${plural(g.count||0,'ученик','ученика','учеников')}</small></div><span className="acc-code-mini">${g.code&&g.codeExp>Date.now()+((window.__accClock)||0)?g.code:'—'}</span></button></li>`)}</ul>`}
+    <${DmList} be=${be} user=${user}/>
   </section>`; }
 
 function CodeCard({be,gid}){ const [c,setC]=useState(null), [err,setErr]=useState(null), [copied,setCopied]=useState(false);
   useEffect(()=>{ let on=true; be.ensureCode(gid).then(x=>{ if(on) setC(x); }).catch(e=>on&&setErr(e)); return ()=>{ on=false; }; },[gid]);
   const renew=async()=>{ setErr(null); try{ setC(await be.newCode(gid)); SFX('pop'); }catch(e){ setErr(e); } };
-  const copy=()=>{ try{ navigator.clipboard.writeText(c.code); setCopied(true); setTimeout(()=>setCopied(false),1500); SFX('coin'); }catch(e){} };
+  const copy=()=>{ copyText(c.code).then(ok=>{ if(ok){ setCopied(true); setTimeout(()=>setCopied(false),1500); SFX('coin'); } else { const el=document.getElementById('g-code'); if(el){ const r=document.createRange(); r.selectNodeContents(el); const sl=getSelection(); sl.removeAllRanges(); sl.addRange(r); } } }); };
   return html`<div className="acc-codecard"><span className="phase">Код для вступления · действует сегодня</span>
     <div className="acc-code" id="g-code" aria-live="polite">${c?c.code:'…'}</div>
     <small className="muted">${c?'До '+new Date(c.exp).toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'})+'. Завтра будет новый — старый перестанет работать.':''}</small>
@@ -5983,21 +6117,24 @@ function TeacherGroup({be,user,gid,onBack}){ const groups=useLive(cb=>be.myGroup
   if(groups&&!g) return html`<p className="empty">Группа не найдена.</p>`;
   return html`<section className="enter">${hosting?null:html`<${AccHead} user=${user} be=${be} title=${g?g.name:'…'} onBack=${onBack}/>
     <${CodeCard} be=${be} gid=${gid}/>`}
-    ${hosting?null:html`<div className="acc-tabs" role="tablist"><button role="tab" id="gt-asg" aria-selected=${tab==='asg'} onClick=${()=>setTab('asg')}>Задания ${asg?'· '+asg.length:''}</button><button role="tab" id="gt-mem" aria-selected=${tab==='mem'} onClick=${()=>setTab('mem')}>Ученики ${members?'· '+members.length:''}</button><button role="tab" id="gt-prog" aria-selected=${tab==='prog'} onClick=${()=>setTab('prog')}>Прогресс</button><button role="tab" id="gt-game" aria-selected=${tab==='game'} onClick=${()=>setTab('game')}>Игры</button></div>`}
+    ${hosting?null:html`<div className="acc-tabs" role="tablist"><button role="tab" id="gt-asg" aria-selected=${tab==='asg'} onClick=${()=>setTab('asg')}>Задания ${asg?'· '+asg.length:''}</button><button role="tab" id="gt-test" aria-selected=${tab==='test'} onClick=${()=>setTab('test')}>Тесты</button><button role="tab" id="gt-mem" aria-selected=${tab==='mem'} onClick=${()=>setTab('mem')}>Ученики ${members?'· '+members.length:''}</button><button role="tab" id="gt-chat" aria-selected=${tab==='chat'} onClick=${()=>setTab('chat')}>Чат<${ChatDot} be=${be} gid=${gid} me=${user.uid}/></button><button role="tab" id="gt-prog" aria-selected=${tab==='prog'} onClick=${()=>setTab('prog')}>Прогресс</button><button role="tab" id="gt-game" aria-selected=${tab==='game'} onClick=${()=>setTab('game')}>Игры</button></div>`}
     ${tab==='asg'?html`<button className="btn wide" id="a-new" onClick=${()=>{ SFX('pop'); setEdit(true); }}>+ Новое задание</button>
       ${asg==null?null:!asg.length?html`<p className="empty">Заданий пока нет.</p>`:html`<ul className="acc-list">${asg.map(a=>html`<li key=${a.id}><button className="acc-item" id=${'a-'+a.id} onClick=${()=>{ SFX('pop'); setOpenA(a.id); window.scrollTo({top:0}); }}><div><b>${a.title}</b><span className="acc-sub"><${AccDue} a=${a}/><small className="muted">${(a.files||[]).length?' · '+(a.files||[]).length+' '+plural((a.files||[]).length,'файл','файла','файлов'):''}</small></span></div><span aria-hidden="true">›</span></button></li>`)}</ul>`}`
+    :tab==='test'?html`<${TestsTab} be=${be} user=${user} gid=${gid} members=${members||[]}/>`
+    :tab==='chat'?html`<${GroupChat} be=${be} user=${user} gid=${gid} g=${g}/>`
     :tab==='prog'?html`<${GroupProgress} be=${be} user=${user} gid=${gid} g=${g} members=${members} asg=${asg}/>`
     :tab==='game'?html`<${GamesTab} be=${be} user=${user} gid=${gid} members=${members||[]} onHost=${h=>{ setHosting(h); if(h) setTab('game'); }}/>`
     :html`<${InviteBox} be=${be} gid=${gid}/>${members==null?null:!members.length?html`<p className="empty">Пока никто не вступил. Пригласи ученика по email или отправь код группы.</p>`:html`<ul className="acc-list">${members.map(m=>html`<${MemberRow} key=${m.uid} be=${be} gid=${gid} m=${m}/>`)}</ul>`}`}
-    ${hosting?null:html`<details className="acc-danger"><summary>Управление группой</summary><button className="btn small danger" id="g-del" onClick=${async()=>{ if(confirm('Удалить группу «'+(g&&g.name)+'»? Задания и ответы пропадут.')){ await be.deleteGroup(gid); onBack(); } }}>Удалить группу</button></details>`}
+    ${hosting?null:html`<details className="acc-danger"><summary>Управление группой</summary><label className="ts-sw"><input type="checkbox" id="g-dm" checked=${!(g&&g.dmOff)} onChange=${e=>be.setDmOff(gid,!e.target.checked)}/><span>Ученики могут писать друг другу в личку</span></label><button className="btn small danger" id="g-del" onClick=${async()=>{ if(confirm('Удалить группу «'+(g&&g.name)+'»? Задания и ответы пропадут.')){ await be.deleteGroup(gid); onBack(); } }}>Удалить группу</button></details>`}
   </section>`; }
 
-function MemberRow({be,gid,m}){ const s=m.stats||{}, gr=m.grant||{}; const [o,setO]=useState(false);
+function MemberRow({be,gid,m}){ const s=m.stats||{}, gr=m.grant||{}; const [o,setO]=useState(false); const [write,werr]=useWriteTo(be,gid);
   const last=s.at?Math.round((Date.now()-s.at)/86400000):null;
   return html`<li className="acc-mem"><button className="acc-item" id=${'m-'+m.uid} onClick=${()=>setO(!o)} aria-expanded=${o}>${accAva({name:m.name,avatar:m.avatar})}<div><b>${m.name||'Ученик'}</b><small className="muted">${s.level?'Уровень '+s.level+' · ':''}${s.xp!=null?s.xp+' XP · ':''}${s.streak!=null?'серия '+s.streak+' · ':''}${last==null?'ещё не заходил':last===0?'сегодня':last+' дн. назад'}</small></div><span aria-hidden="true">${o?'▴':'▾'}</span></button>
     ${o?html`<div className="acc-memx">${m.bio?html`<p className="acc-bio">«${m.bio}»</p>`:null}<div className="acc-stats"><span><b>${s.words||0}</b><small>слов</small></span><span><b>${s.gstars||0}</b><small>звёзд в грамматике</small></span><span><b>${s.mocks||0}</b><small>пробных тестов</small></span><span><b>${s.band||'—'}</b><small>последний балл IELTS</small></span></div>
       <div className="chips"><span className="muted acc-lvl-l">Уровень ученика:</span>${CEFR.map(l=>html`<button key=${l} className="chip" id=${'m-lvl-'+l+'-'+m.uid} aria-pressed=${gr.level===l} onClick=${()=>be.setGrant(gid,m.uid,{level:l})}>${l}</button>`)}</div>
       <small className="muted">Ученик получит этот уровень при следующем входе. Потом он может сменить его сам в Настройках.</small>
+      <div className="actions"><button className="btn small ghost" id=${'m-dm-'+m.uid} onClick=${()=>write(m.uid,m.name)}>Написать лично</button></div><${AccErr} e=${werr}/>
       <button className="link-btn" id=${'m-rm-'+m.uid} onClick=${()=>{ if(confirm('Убрать '+(m.name||'ученика')+' из группы?')) be.removeMember(gid,m.uid); }}>Убрать из группы</button></div>`:null}</li>`; }
 
 function AsgForm({be,gid,a,onDone}){ const dk='asg:'+gid+':'+(a&&a.id||'new'); useBack(true,()=>onDone()); const [title,setTitle,clrT,dAt]=useDraftState(dk+':t',a?a.title:'',v=>!v), [text,setText,clrX]=useDraftState(dk+':x',a?a.text:'',v=>!v), [files,setFiles]=useState(a?(a.files||[]):[]), [due,setDue]=useState(a&&a.due||''), [err,setErr]=useState(null), [busy,setBusy]=useState(false);
@@ -6060,23 +6197,27 @@ function StudentHome({be,user,open,openProfile}){ const groups=useLive(cb=>be.my
       <button className="btn small ghost" id=${'inv-no-'+v.id.replace(/[^\w]/g,'_')} onClick=${()=>be.cancelInvite(v.id)}>Отклонить</button><button className="btn small" id=${'inv-ok-'+v.id.replace(/[^\w]/g,'_')} onClick=${()=>accept(v.id)}>Вступить</button></div>`)}</div>`:null}
     <div className="acc-card"><b>Вступить в группу</b><p className="muted">Введи код, который дал учитель. Код меняется каждый день.</p>
       <div className="acc-row"><input id="j-code" className="acc-codein" value=${code} maxLength="7" placeholder="ABC-123" autoCapitalize="characters" autoComplete="off" onChange=${e=>setCode(e.target.value.toUpperCase())} onKeyDown=${e=>{ if(e.key==='Enter'&&code.trim()) join(); }}/><button className="btn" id="j-go" disabled=${accNormCode(code).length<7||busy} onClick=${join}>Вступить</button></div><${AccErr} e=${err}/></div>
-    ${groups==null?null:!groups.length?html`<p className="empty">Ты пока не в группе.</p>`:html`<ul className="acc-list">${groups.map(g=>html`<li key=${g.id}><button className="acc-item" id=${'sg-'+g.id} onClick=${()=>{ SFX('pop'); open(g.id); }}><div><b>${g.name}</b><small className="muted">Учитель: ${g.teacherName||'—'}</small></div><${GameLiveBadge} be=${be} gid=${g.id}/><span aria-hidden="true">›</span></button></li>`)}</ul>`}</section>`; }
+    ${groups==null?null:!groups.length?html`<p className="empty">Ты пока не в группе.</p>`:html`<ul className="acc-list">${groups.map(g=>html`<li key=${g.id}><button className="acc-item" id=${'sg-'+g.id} onClick=${()=>{ SFX('pop'); open(g.id); }}><div><b>${g.name}</b><small className="muted">Учитель: ${g.teacherName||'—'}</small></div><${GameLiveBadge} be=${be} gid=${g.id}/><span aria-hidden="true">›</span></button></li>`)}</ul>`}<${DmList} be=${be} user=${user}/></section>`; }
 
-function StudentGroup({be,user,gid,onBack,openAid}){ const groups=useLive(cb=>be.myGroups(cb),[be,user.uid,(user.groups||[]).join()]); const g=(groups||[]).find(x=>x.id===gid); const asg=useLive(cb=>be.assignments(gid,cb),[gid]); const [openA,setOpenA]=useState(openAid||null), [play,setPlay]=useState(null);
+function StudentGroup({be,user,gid,onBack,openAid,openTid}){ const groups=useLive(cb=>be.myGroups(cb),[be,user.uid,(user.groups||[]).join()]); const g=(groups||[]).find(x=>x.id===gid); const asg=useLive(cb=>be.assignments(gid,cb),[gid]); const members=useLive(cb=>be.members(gid,cb),[gid]);
+  const [openA,setOpenA]=useState(openAid||null), [play,setPlay]=useState(null), [tab,setTab]=useState(openTid?'test':'asg');
   if(play) return html`<${GamePlay} be=${be} user=${user} gid=${gid} id=${play} onClose=${()=>{ setPlay(null); window.scrollTo({top:0}); }}/>`;
   const A=openA&&(asg||[]).find(x=>x.id===openA); if(A) return html`<${StudentAsg} be=${be} user=${user} gid=${gid} a=${A} onBack=${()=>{ setOpenA(null); window.scrollTo({top:0}); }}/>`;
   return html`<section className="enter"><${AccHead} user=${user} be=${be} title=${g?g.name:'…'} onBack=${onBack}/>
     ${g?html`<div className="acc-teacher">${accAva({name:g.teacherName,avatar:g.teacherAvatar})}<div><b>${g.teacherName||'Учитель'}</b><small className="muted">Учитель</small>${g.teacherBio?html`<p>${g.teacherBio}</p>`:null}</div></div>`:null}
     <${GameBanner} be=${be} gid=${gid} onJoin=${id=>{ setPlay(id); window.scrollTo({top:0}); }}/>
-    <div className="sec-h"><h2>Домашние задания</h2></div>
-    ${asg==null?null:!asg.length?html`<p className="empty">Заданий пока нет.</p>`:html`<ul className="acc-list">${asg.map(a=>html`<${SAsgRow} key=${a.id} be=${be} gid=${gid} a=${a} open=${()=>{ SFX('pop'); setOpenA(a.id); window.scrollTo({top:0}); }}/>`)}</ul>`}
+    <div className="acc-tabs" role="tablist"><button role="tab" id="sgt-asg" aria-selected=${tab==='asg'} onClick=${()=>setTab('asg')}>Задания</button><button role="tab" id="sgt-test" aria-selected=${tab==='test'} onClick=${()=>setTab('test')}>Тесты</button><button role="tab" id="sgt-chat" aria-selected=${tab==='chat'} onClick=${()=>setTab('chat')}>Чат<${ChatDot} be=${be} gid=${gid} me=${user.uid}/></button><button role="tab" id="sgt-ppl" aria-selected=${tab==='ppl'} onClick=${()=>setTab('ppl')}>${'Участники'+(members&&members.length?' · '+(members.length+1):'')}</button></div>
+    ${tab==='test'?html`<${StudentTests} be=${be} user=${user} gid=${gid} openTid=${openTid}/>`
+    :tab==='chat'?html`<${GroupChat} be=${be} user=${user} gid=${gid} g=${g}/>`
+    :tab==='ppl'?html`<${PeopleList} be=${be} user=${user} gid=${gid} g=${g} members=${members}/>`
+    :asg==null?null:!asg.length?html`<p className="empty">Заданий пока нет.</p>`:html`<ul className="acc-list">${asg.map(a=>html`<${SAsgRow} key=${a.id} be=${be} gid=${gid} a=${a} open=${()=>{ SFX('pop'); setOpenA(a.id); window.scrollTo({top:0}); }}/>`)}</ul>`}
     <details className="acc-danger"><summary>Группа</summary><button className="btn small ghost" id="sg-leave" onClick=${async()=>{ if(confirm('Выйти из группы?')){ await be.leaveGroup(gid); onBack(); } }}>Выйти из группы</button></details></section>`; }
 function SAsgRow({be,gid,a,open}){ const s=useLive(cb=>be.mySub(gid,a.id,cb),[gid,a.id]); return html`<li><button className="acc-item" id=${'sa-'+a.id} onClick=${open}><div><b>${a.title}</b><${AccDue} a=${a} s=${s}/></div><${AccStatus} s=${s}/></button></li>`; }
 
 function StudentAsg({be,user,gid,a,onBack}){ const s=useLive(cb=>be.mySub(gid,a.id,cb),[gid,a.id]); const [text,setText]=useState(null), [files,setFiles]=useState(null), [save,setSave]=useState(''), [err,setErr]=useState(null), [active,setActive]=useState(null), [editing,setEditing]=useState(false);
   const tRef=useRef(null), dirty=useRef(false);
   useEffect(()=>{ if(s&&text==null){ setText(s.text||''); setFiles(s.files||[]); } else if(s===null&&text==null){ setText(''); setFiles([]); } },[s]);
-  const persist=async(submit)=>{ setErr(null); try{ setSave(submit?'Отправляю…':'Сохраняю…'); await be.saveSub(gid,a.id,{text:text||'',files:files||[],submit}); dirty.current=false; setSave(submit?'Отправлено учителю':'Черновик сохранён'); if(submit){ setEditing(false); SFX('fanfare'); FX('rain',70); W('react','cheer'); W('say','Отправлено! Учитель увидит твой ответ.',0,true); } }catch(e){ setErr(e); setSave(''); } };
+  const persist=async(submit)=>{ clearTimeout(tRef.current); if(!submit&&!dirty.current) return; setErr(null); try{ setSave(submit?'Отправляю…':'Сохраняю…'); await be.saveSub(gid,a.id,{text:text||'',files:files||[],submit}); dirty.current=false; setSave(submit?'Отправлено учителю':'Черновик сохранён'); if(submit){ setEditing(false); SFX('fanfare'); FX('rain',70); W('react','cheer'); W('say','Отправлено! Учитель увидит твой ответ.',0,true); } }catch(e){ setErr(e); setSave(''); } };
   useEffect(()=>{ if(text==null||!dirty.current) return; clearTimeout(tRef.current); tRef.current=setTimeout(()=>persist(false),1500); return ()=>clearTimeout(tRef.current); },[text,files]);
   const ch=v=>{ dirty.current=true; setText(v); setSave(''); };
   const sent=s&&(s.status==='submitted'||s.status==='checked');
@@ -6098,19 +6239,168 @@ function StudentAsg({be,user,gid,a,onBack}){ const s=useLive(cb=>be.mySub(gid,a.
       :html`<div className="acc-answer acc-pre" id="sa-sent">${s.text}</div><${AccFiles} files=${s.files}/><small className="muted">Отправлено ${accFmtDate(s.submittedAt)}${s.versions&&s.versions.length>1?' · версия '+s.versions.length:''}</small>
         <button className="btn ghost wide" id="sa-edit" onClick=${()=>{ SFX('tap'); setEditing(true); }}>Изменить ответ</button>`}</section>`; }
 
+/* ================= GROUP TESTS, CHAT AND PRIVATE MESSAGES ================= */
+/* teacher: tests of a group — make one, give a saved quiz, see the scores */
+function TestOpts({o,set}){ return html`<div className="acc-card ts-opts-card"><b>Условия теста</b>
+    <label>Срок сдачи (необязательно)<input id="ts-due" type="date" value=${o.due} min=${dayKey()} onChange=${e=>set({...o,due:e.target.value})}/></label>
+    <div><span className="muted">Время на прохождение</span><div className="chips" role="group" aria-label="Время на прохождение">${TEST_LIMITS.map(m=>html`<button key=${m} className="chip" id=${'ts-lim-'+m} aria-pressed=${o.limit===m} onClick=${()=>{ SFX('tap'); set({...o,limit:m}); }}>${m?m+' мин':'Без таймера'}</button>`)}</div></div>
+    ${o.limit?html`<small className="muted">Таймер запускается, когда ученик нажимает «Начать». Когда время выйдет, ответы отправятся сами.</small>`:null}</div>`; }
+function TestsTab({be,user,gid,members}){ const tests=useLive(cb=>be.tests(gid,cb),[gid]); const quizzes=useLive(cb=>be.myQuizzes(cb),[be,user.uid]);
+  const [edit,setEdit]=useState(false), [open,setOpen]=useState(null), [pick,setPick]=useState(false), [err,setErr]=useState(null), [busy,setBusy]=useState(false), [opts,setOpts]=useState({due:'',limit:0});
+  const give=async q=>{ setBusy(true); setErr(null); try{ const id=await be.createTest(gid,q,opts); setOpts({due:'',limit:0}); setEdit(false); setPick(false); SFX('fanfare'); W('react','cheer'); W('say','Тест отправлен группе!',0,true); setOpen(id); window.scrollTo({top:0}); }catch(e){ setErr(e); } setBusy(false); };
+  const T=open&&(tests||[]).find(t=>t.id===open);
+  if(T) return html`<${TeacherTest} be=${be} gid=${gid} t=${T} members=${members} onBack=${()=>{ setOpen(null); window.scrollTo({top:0}); }}/>`;
+  if(edit) return html`<${QuizEdit} be=${be} quiz=${null} mode="test" extra=${html`<${TestOpts} o=${opts} set=${setOpts}/>`} onDone=${()=>{ setEdit(false); window.scrollTo({top:0}); }} onStart=${give}/>`;
+  return html`<div className="ts-tab">
+    <p className="muted">Ученики проходят тест сами, когда им удобно. Балл от 0 до 100 появляется сразу и виден всей группе.</p>
+    <div className="actions ts-actions"><button className="btn" id="ts-new" onClick=${()=>{ SFX('pop'); setEdit(true); }}>+ Новый тест</button>${quizzes&&quizzes.length?html`<button className="btn ghost" id="ts-lib" aria-expanded=${pick} onClick=${()=>{ SFX('tap'); setPick(!pick); }}>Из моих викторин</button>`:null}</div>
+    ${pick&&quizzes?html`<${TestOpts} o=${opts} set=${setOpts}/><ul className="acc-list ts-pick">${quizzes.map(q=>html`<li key=${q.id} className="gm-qz"><div><b translate="no">${q.title}</b><small className="muted">${q.qs.length+' '+plural(q.qs.length,'вопрос','вопроса','вопросов')}</small></div><button className="btn small" id=${'ts-give-'+q.id} disabled=${busy} onClick=${()=>give(q)}>Дать как тест</button></li>`)}</ul>`:null}
+    <${AccErr} e=${err}/>
+    ${tests==null?null:!tests.length?html`<p className="empty">Тестов пока нет. Создай первый — из грамматики, из слов или со своими вопросами.</p>`
+      :html`<ul className="acc-list">${tests.map(t=>html`<${TestRow} key=${t.id} be=${be} gid=${gid} t=${t} teacher=${true} total=${(members||[]).length} open=${()=>{ SFX('pop'); setOpen(t.id); window.scrollTo({top:0}); }}/>`)}</ul>`}
+  </div>`; }
+
+function TestRow({be,gid,t,teacher,total,open,user}){ const sc=useLive(cb=>be.testScores(gid,t.id,cb),[gid,t.id]); const mine=!teacher&&user?(sc||[]).find(x=>x.uid===user.uid):null;
+  const avg=sc&&sc.length?Math.round(sc.reduce((a,x)=>a+testPct(x),0)/sc.length):null;
+  const dd=accDue(t.due);
+  const info=[t.n+' '+plural(t.n,'вопрос','вопроса','вопросов'),t.limit?t.limit+' мин':null,dd?(dd.overdue?'срок прошёл':'срок '+dd.label.replace(/^до /,'')):null,teacher&&sc?'сдали '+sc.length+' из '+total:null,avg!=null?'средний балл '+avg:null,t.open?null:'приём закрыт'].filter(Boolean);
+  return html`<li><button className="acc-item ts-row" id=${'ts-'+t.id} onClick=${open}><div><b translate="no">${t.title}</b><small className="muted">${info.map((x,i)=>html`<span key=${i}>${i?' · ':''}<span>${x}</span></span>`)}</small></div>
+    ${mine?html`<span className=${'ts-score '+testTone(testPct(mine))} aria-label=${'Мой балл: '+testPct(mine)}>${testPct(mine)}</span>`:teacher?html`<span aria-hidden="true">›</span>`:testCanTake(t)?html`<span className="acc-st warn">Пройти</span>`:html`<span className="acc-st muted">Закрыт</span>`}</button></li>`; }
+
+/* the score table everybody in the group sees */
+function TestBoard({sc,me}){ const r=(sc||[]).map(x=>({...x,p:testPct(x)})).sort((a,b)=>b.p-a.p||(a.at||0)-(b.at||0));
+  if(!r.length) return html`<p className="empty">Пока никто не сдал.</p>`;
+  let place=0, prev=null;
+  return html`<ol className="ts-board" id="ts-board">${r.map((x,i)=>{ if(x.p!==prev){ place=i+1; prev=x.p; }
+    return html`<li key=${x.uid} className=${x.uid===me?'me':''}><span className="ts-place">${place}</span><span className="ts-name"><span translate="no">${x.name||'Ученик'}</span>${x.uid===me?html` <span>(ты)</span>`:null}</span><span className="ts-bar" aria-hidden="true"><i style=${{width:x.p+'%'}}></i></span><b className=${'ts-score '+testTone(x.p)}>${x.p}</b></li>`; })}</ol>`; }
+
+function TeacherTest({be,gid,t,members,onBack}){ useBack(true,onBack);
+  const sc=useLive(cb=>be.testScores(gid,t.id,cb),[gid,t.id]), res=useLive(cb=>be.testResults(gid,t.id,cb),[gid,t.id]), key=useLive(cb=>be.testKey(gid,t.id,cb),[gid,t.id]); const [err,setErr]=useState(null);
+  const set=async p=>{ setErr(null); try{ await be.updateTest(gid,t.id,p); SFX('tap'); }catch(e){ setErr(e); } };
+  const left=(members||[]).filter(m=>!(sc||[]).some(x=>x.uid===m.uid));
+  const per=(t.qs||[]).map((q,i)=>{ const k=key&&key.k?key.k[String(i)]:null, n=(res||[]).length, ok=(res||[]).filter(r=>r.ans&&r.ans[String(i)]===k).length; return {q,k,pct:n?Math.round(100*ok/n):null}; });
+  return html`<section className="enter"><div className="acc-head"><button className="icon-btn" id="tt-back" aria-label="Назад" onClick=${onBack}>${I.back()}</button><div><span className="phase">${'Тест · '+t.n+' '+plural(t.n,'вопрос','вопроса','вопросов')}</span><h1 translate="no">${t.title}</h1></div></div>
+    <div className="acc-card ts-ctl">
+      <label className="ts-sw"><input type="checkbox" id="tt-open" checked=${!!t.open} onChange=${e=>set({open:e.target.checked})}/><span>Принимать ответы</span></label>
+      <label className="ts-sw"><input type="checkbox" id="tt-reveal" checked=${!!t.reveal} onChange=${e=>set({reveal:e.target.checked})}/><span>Показать ученикам верные ответы</span></label>
+      <small className="muted">Верные ответы лучше открыть, когда все сдадут: иначе их можно передать друг другу.</small>
+      ${t.due||t.limit?html`<small className="muted ts-cond">${[t.due?'Срок: '+accDue(t.due).label:null,t.limit?'Время: '+t.limit+' мин':null].filter(Boolean).map((x,i)=>html`<span key=${i}>${i?' · ':''}<span>${x}</span></span>`)}</small>`:null}<${AccErr} e=${err}/></div>
+    <div className="sec-h"><h2>Результаты</h2><span className="muted">${(sc?sc.length:0)+' / '+(members||[]).length}</span></div>
+    <${TestBoard} sc=${sc}/>
+    ${left.length?html`<p className="muted ts-left" id="tt-left">${'Ещё не сдали: '+left.map(m=>m.name||'Ученик').join(', ')}</p>`:null}
+    <div className="sec-h"><h2>По вопросам</h2><span className="muted">доля верных ответов</span></div>
+    <ol className="ts-qstat">${per.map((x,i)=>html`<li key=${i}><div><b translate="no">${(i+1)+'. '+x.q.q}</b><small className="muted"><span>Верно:</span> <span translate="no">${x.k!=null?x.q.opts[x.k]:'—'}</span></small></div><span className=${'ts-score '+(x.pct==null?'none':testTone(x.pct))}>${x.pct==null?'—':x.pct+'%'}</span></li>`)}</ol>
+    <details className="acc-danger"><summary>Управление тестом</summary><button className="btn small danger" id="tt-del" onClick=${async()=>{ if(confirm('Удалить тест «'+t.title+'»? Результаты пропадут.')){ await be.deleteTest(gid,t.id); onBack(); } }}>Удалить тест</button></details>
+  </section>`; }
+
+/* student: take a test once, then see the score, the group's table and (when the teacher allows) the right answers */
+function StudentTest({be,user,gid,t,onBack}){ useBack(true,onBack);
+  const res=useLive(cb=>be.testResults(gid,t.id,cb),[gid,t.id]), sc=useLive(cb=>be.testScores(gid,t.id,cb),[gid,t.id]);
+  const key=useLive(cb=>t.reveal?be.testKey(gid,t.id,cb):(cb(null),()=>{}),[gid,t.id,!!t.reveal]);
+  const start=useLive(cb=>t.limit&&be.testStart?be.testStart(gid,t.id,cb):(cb(null),()=>{}),[gid,t.id,t.limit]);
+  const [ans,setAns,clrA]=useDraftState('test:'+gid+':'+t.id,{},v=>!v||!Object.keys(v).length); const [busy,setBusy]=useState(false), [err,setErr]=useState(null), [now,setNow]=useState(Date.now());
+  const mine=res&&res[0], done=Object.keys(ans||{}).length;
+  const ends=t.limit&&start?start.at+t.limit*60000:null, left=ends?Math.max(0,ends-now):null;
+  const ansRef=useRef(ans); ansRef.current=ans; const sentRef=useRef(false);
+  const submit=async auto=>{ if(sentRef.current) return; const a=ansRef.current||{}, n=Object.keys(a).length;
+    if(!auto&&n<t.n&&!confirm('Отвечено '+n+' из '+t.n+'. Сдать тест так?')) return; sentRef.current=true; setBusy(true); setErr(null);
+    try{ const r=await be.submitTest(gid,t.id,a); clrA(); const p=testPct(r); SFX(p>=50?'fanfare':'pop'); if(p>=80) FX('rain',90);
+      W('react',p>=80?'cheer':p>=50?'happy':'encourage'); W('say',p>=80?'Отличный результат: '+p+'!':p>=50?'Тест сдан: '+p+' из 100.':'Тест сдан: '+p+'. Разберём ошибки — и будет лучше!',0,true); window.scrollTo({top:0}); }
+    catch(e){ sentRef.current=false; setErr(e); SFX('wrong'); } setBusy(false); };
+  /* the clock: once a second while a timed attempt runs; at zero the answers go by themselves */
+  useEffect(()=>{ if(!ends||mine) return; const id=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(id); },[ends,!!mine]);
+  useEffect(()=>{ if(ends&&!mine&&left===0) submit(true); },[left===0,!!mine]);
+  useEffect(()=>{ if(ends&&!mine&&left>0&&left<=60000&&left>59000){ W('say','Осталась минута!',0,true); } },[left!=null&&Math.ceil(left/1000)]);
+  const begin=async()=>{ setBusy(true); setErr(null); try{ await be.startTest(gid,t.id); SFX('pop'); setNow(Date.now()); }catch(e){ setErr(e); } setBusy(false); };
+  const head=html`<div className="acc-head"><button className="icon-btn" id="st-back" aria-label="Назад" onClick=${onBack}>${I.back()}</button><div><span className="phase">${'Тест · '+t.n+' '+plural(t.n,'вопрос','вопроса','вопросов')}</span><h1 translate="no">${t.title}</h1></div></div>`;
+  if(res==null) return html`<section className="enter">${head}<p className="muted">Загрузка…</p></section>`;
+  if(mine){ const p=testPct(mine);
+    return html`<section className="enter">${head}
+      <div className=${'ts-big '+testTone(p)} id="st-score"><b>${p}</b><span>из 100</span><small>${'Верно '+mine.correct+' из '+mine.n}</small></div>
+      <div className="sec-h"><h2>Результаты группы</h2></div><${TestBoard} sc=${sc} me=${user.uid}/>
+      ${key&&key.k?html`<div className="sec-h"><h2>Разбор</h2></div><ol className="ts-review">${(t.qs||[]).map((q,i)=>{ const k=key.k[String(i)], a=(mine.ans||{})[String(i)], ok=a===k, why=(key.why||{})[String(i)];
+          return html`<li key=${i} className=${ok?'ok':'bad'}><b translate="no">${(i+1)+'. '+q.q}</b><span>${ok?'✓ ':'✗ '}${a!=null?html`<span translate="no">${q.opts[a]}</span>`:html`<span>нет ответа</span>`}</span>${ok?null:html`<span className="ts-right"><span>Верно:</span> <span translate="no">${q.opts[k]}</span></span>`}${why?html`<small className="muted" translate="no">${why}</small>`:null}</li>`; })}</ol>`
+        :html`<p className="muted">Верные ответы появятся, когда учитель их откроет.</p>`}
+    </section>`; }
+  const timeUp=ends&&left===0&&!busy;
+  if(!testCanTake(t)||(timeUp&&err)) return html`<section className="enter">${head}<p className="empty">${timeUp?'Время на тест вышло.':testLate(t)?'Срок сдачи прошёл.':'Приём ответов закрыт. Попроси учителя открыть тест.'}</p>${timeUp?null:html`<${AccErr} e=${err}/>`}<div className="sec-h"><h2>Результаты группы</h2></div><${TestBoard} sc=${sc} me=${user.uid}/></section>`;
+  const dd=accDue(t.due);
+  if(t.limit&&!start) return html`<section className="enter">${head}
+    <div className="acc-card ts-intro" id="st-intro"><b>${'На тест — '+t.limit+' мин'}</b><p className="muted">Таймер запустится, когда ты нажмёшь «Начать». Остановить его нельзя. Когда время выйдет, ответы отправятся сами.</p>
+      ${dd?html`<small className="muted">${'Сдать '+dd.label}</small>`:null}<button className="btn" id="st-start" disabled=${busy||start===undefined} onClick=${begin}>Начать тест</button><${AccErr} e=${err}/></div></section>`;
+  const mm=left!=null?Math.floor(left/60000):0, ss=left!=null?Math.floor(left%60000/1000):0;
+  return html`<section className="enter">${head}
+    <p className="muted">${t.limit?'Попытка одна. Когда время выйдет, ответы отправятся сами.':'Попытка одна. Ответы сохраняются, пока ты не нажмёшь «Сдать тест».'}${dd?html` <span>${'Срок: '+dd.label+'.'}</span>`:null}</p>
+    <ol className="ts-qs">${(t.qs||[]).map((q,i)=>html`<li key=${i} className="ts-q"><b translate="no">${q.q}</b><div className="ts-opts" role="radiogroup" aria-label=${'Вопрос '+(i+1)}>${q.opts.map((o,k)=>html`<button key=${k} role="radio" className="ts-opt" id=${'st-o-'+i+'-'+k} aria-checked=${ans[String(i)]===k} translate="no" disabled=${busy} onClick=${()=>{ SFX('tap'); setAns(a=>({...a,[String(i)]:k})); }}>${o}</button>`)}</div></li>`)}</ol>
+    <${AccErr} e=${err}/>
+    <div className="ts-submit">${ends?html`<span className=${'ts-clock'+(left<=60000?' low':'')} id="st-clock" role="timer" aria-live="off">${mm+':'+String(ss).padStart(2,'0')}</span>`:null}<span className="muted">${'Отвечено '+done+' из '+t.n}</span><button className="btn" id="st-send" disabled=${busy||!done} onClick=${()=>submit(false)}>${busy?'Проверяю…':'Сдать тест'}</button></div>
+  </section>`; }
+
+function StudentTests({be,user,gid,openTid}){ const tests=useLive(cb=>be.tests(gid,cb),[gid]); const [open,setOpen]=useState(openTid||null);
+  const T=open&&(tests||[]).find(t=>t.id===open);
+  if(T) return html`<${StudentTest} be=${be} user=${user} gid=${gid} t=${T} onBack=${()=>{ setOpen(null); window.scrollTo({top:0}); }}/>`;
+  return tests==null?null:!tests.length?html`<p className="empty">Тестов пока нет.</p>`:html`<ul className="acc-list">${tests.map(t=>html`<${TestRow} key=${t.id} be=${be} gid=${gid} t=${t} user=${user} open=${()=>{ SFX('pop'); setOpen(t.id); window.scrollTo({top:0}); }}/>`)}</ul>`; }
+
+/* one chat window for the group chat and for private messages */
+const chatMs=x=>x&&x.toMillis?x.toMillis():(+x||0);
+function ChatView({msgs,me,teacher,names,canDel,onDel,onSend,empty,id}){ const box=useRef(null); const [text,setText]=useState(''), [busy,setBusy]=useState(false), [err,setErr]=useState(null);
+  useEffect(()=>{ const b=box.current; if(b) b.scrollTop=b.scrollHeight; },[msgs&&msgs.length]);
+  const send=async()=>{ const t=text.trim(); if(!t||busy) return; setBusy(true); setErr(null); try{ await onSend(t); setText(''); SFX('pop'); }catch(e){ setErr(e); } setBusy(false); };
+  let lastDay='';
+  const rows=[]; (msgs||[]).forEach((m,i)=>{ const mine=m.uid===me, at=chatMs(m.at)||Date.now(), d=new Date(at), dk=d.toDateString(); const sep=dk!==lastDay; lastDay=dk; const prev=msgs[i-1], cont=!!prev&&prev.uid===m.uid&&!sep&&at-chatMs(prev.at)<5*60000;
+    if(sep) rows.push(html`<div key=${'d'+m.id} className="ch-day">${d.toLocaleDateString(LOC,{day:'numeric',month:'long'})}</div>`);
+    rows.push(html`<div key=${m.id} className=${'ch-msg'+(mine?' me':'')+(cont?' cont':'')}>${names&&!mine&&!cont?html`<b className="ch-who"><span translate="no">${m.name||'Участник'}</span>${m.uid===teacher?html`<span className="ch-tag">учитель</span>`:null}</b>`:null}<p translate="no">${m.text}</p><span className="ch-meta">${d.toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'})}${canDel&&canDel(m)?html`<button className="ch-del" id=${id+'-del-'+m.id} aria-label="Удалить сообщение" onClick=${()=>{ if(confirm('Удалить сообщение?')) Promise.resolve(onDel(m)).catch(e=>setErr(e)); }}>×</button>`:null}</span></div>`); });
+  return html`<div className="ch-wrap"><div className="ch-box" ref=${box} id=${id+'-box'} role="log" aria-live="polite">${msgs==null?html`<p className="muted">Загрузка…</p>`:!msgs.length?html`<p className="empty">${empty}</p>`:rows}</div>
+    <div className="ch-input"><textarea id=${id+'-text'} rows="1" value=${text} maxLength=${ACC_LIM.chat} placeholder="Сообщение" aria-label="Сообщение" onChange=${e=>setText(e.target.value)} onKeyDown=${e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send(); } }}></textarea><button className="btn ch-send" id=${id+'-send'} disabled=${busy||!text.trim()} onClick=${send} aria-label="Отправить">${I.send()}</button></div><${AccErr} e=${err}/></div>`; }
+
+const chatSeenKey=(gid,uid)=>'wordy.chatseen.'+gid+'.'+uid;
+function GroupChat({be,user,gid,g}){ const msgs=useLive(cb=>be.chat(gid,cb),[gid]); const T=user.role==='teacher'&&!!g&&g.teacher===user.uid;
+  useEffect(()=>{ if(msgs&&msgs.length){ try{ localStorage.setItem(chatSeenKey(gid,user.uid),String(chatMs(msgs[msgs.length-1].at)||Date.now())); }catch(e){} window.dispatchEvent(new Event('wordy-chatseen')); } },[msgs&&msgs.length]);
+  return html`<${ChatView} id="gc" msgs=${msgs} me=${user.uid} teacher=${g&&g.teacher} names=${true} canDel=${m=>m.uid===user.uid||T} onDel=${m=>be.deleteChat(gid,m.id)} onSend=${t=>be.sendChat(gid,t)} empty="Общий чат группы. Напиши первое сообщение!"/>`; }
+/* a dot on the «Чат» tab while there are messages from others the user hasn't opened yet */
+function ChatDot({be,gid,me}){ const last=useLive(cb=>be.chatLast?be.chatLast(gid,cb):(cb(null),()=>{}),[gid]); const [n,setN]=useState(0);
+  useEffect(()=>{ const f=()=>setN(x=>x+1); window.addEventListener('wordy-chatseen',f); return ()=>window.removeEventListener('wordy-chatseen',f); },[]);
+  let seen=0; try{ seen=+(localStorage.getItem(chatSeenKey(gid,me))||0); }catch(e){}
+  return last&&last.uid!==me&&chatMs(last.at)>seen?html`<span className="dm-dot" aria-label="Новые сообщения"></span>`:null; }
+
+const openDmEvent=id=>window.dispatchEvent(new CustomEvent('wordy-open-dm',{detail:{id}}));
+function DmThread({be,user,id,onBack}){ useBack(true,onBack); const d=useLive(cb=>be.dm(id,cb),[id]), msgs=useLive(cb=>be.dmMsgs(id,cb),[id]);
+  const other=d?d.users.find(x=>x!==user.uid):null, name=d&&other?((d.names||{})[other]||'Собеседник'):'…';
+  useEffect(()=>{ if(msgs&&msgs.length) be.seenDm(id); },[msgs&&msgs.length]);
+  return html`<section className="enter"><div className="acc-head"><button className="icon-btn" id="dm-back" aria-label="Назад" onClick=${onBack}>${I.back()}</button><div><span className="phase">Личные сообщения</span><h1 translate="no">${name}</h1></div></div>
+    ${d===null?html`<p className="empty">Переписка недоступна.</p>`:html`<${ChatView} id="dm" msgs=${msgs} me=${user.uid} canDel=${m=>m.uid===user.uid} onDel=${m=>be.deleteDm(id,m.id)} onSend=${t=>be.sendDm(id,t)} empty="Напиши первое сообщение."/>`}</section>`; }
+
+function useUnreadDms(be,user){ const [n,setN]=useState(0); const uid=user&&user.role?user.uid:null;
+  useEffect(()=>{ if(!be||!uid||!be.myDms){ setN(0); return; } return be.myDms(list=>setN((list||[]).filter(d=>d.lastBy&&d.lastBy!==uid&&chatMs((d.seen||{})[uid])<chatMs(d.at)).length)); },[be,uid]);
+  return n; }
+function DmList({be,user}){ const list=useLive(cb=>be.myDms?be.myDms(cb):(cb([]),()=>{}),[be,user.uid]); if(!list||!list.length) return null;
+  return html`<div className="sec-h"><h2>Сообщения</h2></div><ul className="acc-list dm-list" id="dm-list">${list.map(d=>{ const o=d.users.find(x=>x!==user.uid), nm=(d.names||{})[o]||'Собеседник', unread=!!d.lastBy&&d.lastBy!==user.uid&&chatMs((d.seen||{})[user.uid])<chatMs(d.at);
+    return html`<li key=${d.id}><button className=${'acc-item'+(unread?' unread':'')} id=${'dm-'+d.id} onClick=${()=>{ SFX('pop'); openDmEvent(d.id); }}>${accAva({name:nm})}<div><b translate="no">${nm}</b><small className="muted">${d.last?html`${d.lastBy===user.uid?html`<span>Ты:</span> `:null}<span translate="no">${d.last}</span>`:'Нет сообщений'}</small></div>${unread?html`<span className="dm-dot" aria-label="Новое сообщение"></span>`:null}</button></li>`; })}</ul>`; }
+
+/* who is in the group (student view): teacher and classmates, with «Написать» */
+function useWriteTo(be,gid){ const [err,setErr]=useState(null); const write=async(uid,name)=>{ setErr(null); try{ const id=await be.openDm(gid,uid,name); SFX('pop'); openDmEvent(id); }catch(e){ setErr(e); } }; return [write,err]; }
+function PeopleList({be,user,gid,g,members}){ const [write,err]=useWriteTo(be,gid);
+  const all=[...(g&&g.teacher?[{uid:g.teacher,name:g.teacherName,avatar:g.teacherAvatar,teacher:true}]:[]),...(members||[])];
+  const can=x=>x.uid!==user.uid&&(!(g&&g.dmOff)||x.teacher);
+  return html`<${AccErr} e=${err}/>${g&&g.dmOff?html`<p className="muted">Учитель выключил личные сообщения между учениками. Написать можно учителю.</p>`:null}
+    <ul className="acc-list" id="people">${all.map(x=>html`<li key=${x.uid}><div className="acc-item ppl-row">${accAva({name:x.name,avatar:x.avatar})}<div><b><span translate="no">${x.name||'Ученик'}</span>${x.uid===user.uid?html` <span>(ты)</span>`:null}</b><small className="muted">${x.teacher?'Учитель':'Ученик'}</small></div>${can(x)?html`<button className="btn small ghost" id=${'dm-to-'+x.uid} onClick=${()=>write(x.uid,x.name)}>Написать лично</button>`:null}</div></li>`)}</ul>`; }
+
 /* ---------- tab ---------- */
-function ClassTab({st}){ const {be,user,ready,demo}=useAcc(); const [view,setView]=useState(null), [aid,setAid]=useState(null), [nonce,setNonce]=useState(0); useBack(view?'cls:'+view:null,()=>{ setView(null); setAid(null); window.scrollTo({top:0}); });
+function ClassTab({st}){ const {be,user,ready,demo}=useAcc(); const [view,setView]=useState(null), [aid,setAid]=useState(null), [tid,setTid]=useState(null), [nonce,setNonce]=useState(0); useBack(view?'cls:'+view:null,()=>{ setView(null); setAid(null); window.scrollTo({top:0}); });
   useEffect(()=>{ setView(null); },[user&&user.uid]);
-  useEffect(()=>{ const f=e=>{ const d=e.detail||{}; if(!d.gid) return; setView(d.gid); setAid(d.aid||null); setNonce(n=>n+1); window.scrollTo({top:0}); }; window.addEventListener('wordy-open-asg',f); return ()=>window.removeEventListener('wordy-open-asg',f); },[]);
+  useEffect(()=>{ const f=e=>{ const d=e.detail||{}; if(!d.gid) return; setView(d.gid); setAid(d.aid||null); setTid(d.tid||null); setNonce(n=>n+1); window.scrollTo({top:0}); }; window.addEventListener('wordy-open-asg',f); return ()=>window.removeEventListener('wordy-open-asg',f); },[]);
+  const [dm,setDm]=useState(null); useEffect(()=>{ const f=e=>{ const d=e.detail||{}; if(!d.id) return; setDm(d.id); window.scrollTo({top:0}); }; window.addEventListener('wordy-open-dm',f); return ()=>window.removeEventListener('wordy-open-dm',f); },[]);
+  useEffect(()=>{ setDm(null); },[user&&user.uid]);
   if(!be) return html`<section className="enter"><div className="page-h"><h1>Класс</h1></div><p className="empty">Аккаунты включаются в Настройках.</p></section>`;
   if(!ready) return html`<p className="muted">Загрузка…</p>`;
   if(!user) return html`<${AccAuth} be=${be} demo=${demo}/>`;
   if(!user.role) return html`<${AccRolePick} be=${be} user=${user}/>`;
   const wrap=x=>html`<div className="acc-wrap">${demo?html`<p className="acc-demo">Демо-режим · данные только в этом браузере</p>`:null}${x}</div>`;
   const openProfile=()=>setView('@profile');
+  if(dm) return wrap(html`<${DmThread} key=${dm} be=${be} user=${user} id=${dm} onBack=${()=>{ setDm(null); window.scrollTo({top:0}); }}/>`);
   if(view==='@profile') return wrap(html`<${AccountPage} be=${be} user=${user} st=${st} onBack=${()=>{ setView(null); window.scrollTo({top:0}); }}/>`);
   if(user.role==='teacher') return wrap(view?html`<${TeacherGroup} key=${view} be=${be} user=${user} gid=${view} onBack=${()=>setView(null)}/>`:html`<${TeacherHome} be=${be} user=${user} open=${setView} openProfile=${openProfile}/>`);
-  return wrap(view?html`<${StudentGroup} key=${view+'#'+nonce} be=${be} user=${user} gid=${view} openAid=${aid} onBack=${()=>{ setView(null); setAid(null); }}/>`:html`<${StudentHome} be=${be} user=${user} open=${setView} openProfile=${openProfile}/>`); }
+  return wrap(view?html`<${StudentGroup} key=${view+'#'+nonce} be=${be} user=${user} gid=${view} openAid=${aid} openTid=${tid} onBack=${()=>{ setView(null); setAid(null); setTid(null); }}/>`:html`<${StudentHome} be=${be} user=${user} open=${setView} openProfile=${openProfile}/>`); }
 function AccRolePick({be,user}){ const [role,setRole]=useState(null), [name,setName]=useState(user.name||''), [err,setErr]=useState(null), [busy,setBusy]=useState(false);
   const go=async()=>{ setBusy(true); setErr(null); try{ await be.setRole(role,name.trim()); SFX('fanfare'); W('react','cheer'); W('say','Добро пожаловать в Wordy!',0,true); }catch(e){ setErr(e); } setBusy(false); };
   return html`<section className="enter acc-auth"><div className="page-h"><h1>Почти готово</h1></div>
@@ -6138,9 +6428,13 @@ function useAccSync(st,setSt){ const {be,user}=useAcc(); const loaded=useRef(nul
       /* a teacher's level choice applies once (when it is newer than the last one applied), so the student can still switch freely afterwards */
       const at=+(g.at&&g.at.toMillis?g.at.toMillis():g.at)||0;
       setSt(s=>{ if(!g.level||at<=(s.grantAt||0)) return s; return {...s,grantAt:at,...(g.level!==s.level?{level:g.level}:{})}; }); }); },[be,user&&user.uid,user&&user.role,(user&&user.groups||[]).join()]);
-  useEffect(()=>{ if(!be||!user||!user.role||!st.level) return; const t=setTimeout(()=>{ if(user.role==='student'){ const s=accStats(st), k=JSON.stringify(s)+'|'+(user.groups||[]).join(); if(k!==pushK.current){ pushK.current=k; be.pushStats(s).catch(()=>{ pushK.current=''; }); } }
-      const k2=(st.xp||0)+'|'+(st.coins||0)+'|'+Object.keys(st.boxes||{}).length+'|'+JSON.stringify(st.gstars||{}).length+'|'+st.level+'|'+st.mode; if(k2!==stateK.current){ stateK.current=k2; be.saveState(st).catch(()=>{ stateK.current=''; }); } },be.mode==='demo'?800:20000);
-    return ()=>clearTimeout(t); },[st,be,user&&user.uid,user&&(user.groups||[]).join()]); }
+  const flush=useRef(null), gK=useRef(null), soon=useRef(false);
+  useEffect(()=>{ if(!be||!user||!user.role||!st.level){ flush.current=null; return; } const run=()=>{ flush.current=null; soon.current=false; if(user.role==='student'){ const s=accStats(st), k=JSON.stringify(s)+'|'+(user.groups||[]).join(); if(k!==pushK.current){ pushK.current=k; be.pushStats(s).catch(()=>{ pushK.current=''; }); } }
+      const k2=(st.xp||0)+'|'+(st.coins||0)+'|'+Object.keys(st.boxes||{}).length+'|'+JSON.stringify(st.gstars||{}).length+'|'+st.level+'|'+st.mode; if(k2!==stateK.current){ stateK.current=k2; be.saveState(st).catch(()=>{ stateK.current=''; }); }  };
+    /* a new group membership is pushed at once, so the teacher sees the student straight away; the rest waits for a quiet moment */
+    const gk=(user.groups||[]).join(); if(gK.current!==null&&gK.current!==gk) soon.current=true; gK.current=gk; flush.current=run; const t=setTimeout(run,be.mode==='demo'?800:soon.current?1200:20000);
+    return ()=>clearTimeout(t); },[st,be,user&&user.uid,user&&(user.groups||[]).join()]);
+  useEffect(()=>{ const go=e=>{ if((e.type==='pagehide'||document.visibilityState==='hidden')&&flush.current) flush.current(); }; document.addEventListener('visibilitychange',go); window.addEventListener('pagehide',go); return ()=>{ document.removeEventListener('visibilitychange',go); window.removeEventListener('pagehide',go); }; },[]); }
 
 function AccSettings({st}){ const {be,user,demo}=useAcc(); const fbMode=!!window.WORDY_FIREBASE; const [open,setOpen]=useState(false);
   if(open&&user&&user.role) return html`<div className="sec-h"><h2>Аккаунт</h2></div><${AccountPage} be=${be} user=${user} st=${st} onBack=${()=>setOpen(false)}/>`;
@@ -6176,7 +6470,7 @@ function gmFromWords(id,n){ const u=gmWordUnits().find(x=>x.id===id); if(!u) ret
       :{q:'Что значит «'+w.en+'»?',opts:ord.map(x=>x.ru),c:ord.indexOf(w),time:20,why:w.ex||''}; }); }
 
 /* ---------- quiz editor ---------- */
-function QuizEdit({be,quiz,onDone,onStart}){ const dk='quiz:'+(quiz&&quiz.id||'new'); useBack(true,()=>onDone()); const [title,setTitle,clrT,dAt]=useDraftState(dk+':t',quiz?quiz.title:'',v=>!v), [qs,setQs,clrQ]=useDraftState(dk+':q',()=>quiz?quiz.qs.map(x=>({...x,opts:[...x.opts,'','','',''].slice(0,4)})):[],v=>!v||!v.length), [err,setErr]=useState(null), [busy,setBusy]=useState(false), [src,setSrc]=useState(null);
+function QuizEdit({be,quiz,onDone,onStart,mode,extra}){ const TM=mode==='test'; const dk='quiz:'+(quiz&&quiz.id||'new'); useBack(true,()=>onDone()); const [title,setTitle,clrT,dAt]=useDraftState(dk+':t',quiz?quiz.title:'',v=>!v), [qs,setQs,clrQ]=useDraftState(dk+':q',()=>quiz?quiz.qs.map(x=>({...x,opts:[...x.opts,'','','',''].slice(0,4)})):[],v=>!v||!v.length), [err,setErr]=useState(null), [busy,setBusy]=useState(false), [src,setSrc]=useState(null);
   const gu=useMemo(gmGrammarUnits,[]), wu=useMemo(gmWordUnits,[]); const [gsel,setGsel]=useState(gu[0]?gu[0].id:''), [wsel,setWsel]=useState(wu[0]?wu[0].id:'');
   const add=list=>{ setQs(x=>[...x,...list.map(q=>({...q,opts:[...q.opts,'','','',''].slice(0,4)}))].slice(0,QUIZ_LIM.qs)); SFX('pop'); };
   const set=(i,patch)=>setQs(x=>x.map((q,j)=>j===i?{...q,...patch}:q));
@@ -6184,15 +6478,15 @@ function QuizEdit({be,quiz,onDone,onStart}){ const dk='quiz:'+(quiz&&quiz.id||'n
   const bad=qs.map(q=>!q.q.trim()?'Нет текста вопроса':q.opts.filter(o=>o.trim()).length<2?'Нужно хотя бы 2 варианта':!String(q.opts[q.c]||'').trim()?'Отметь верный вариант':null);
   const ok=title.trim()&&qs.length&&bad.every(b=>!b);
   const save=async start=>{ setBusy(true); setErr(null); try{ const x=clean(); const id=await be.saveQuiz(quiz&&quiz.id,x); clrT(); clrQ(); SFX('fanfare'); if(start) onStart({...x,id}); else onDone(); }catch(e){ setErr(e); } setBusy(false); };
-  return html`<section className="enter gm-edit">${dAt?html`<${DraftNote} at=${dAt} onReset=${()=>{ clrT(); clrQ(); setTitle(quiz?quiz.title:''); setQs(quiz?quiz.qs.map(x=>({...x,opts:[...x.opts,'','','',''].slice(0,4)})):[]); }}/>`:null}<div className="acc-head"><button className="icon-btn" id="qe-back" aria-label="Назад" onClick=${onDone}>${I.back()}</button><div><h1>${quiz?'Изменить викторину':'Новая викторина'}</h1></div></div>
-    <div className="acc-form"><label>Название<input id="qe-title" value=${title} maxLength=${ACC_LIM.title} placeholder="Например, Present Perfect: разминка" onChange=${e=>setTitle(e.target.value)}/></label></div>
+  return html`<section className="enter gm-edit">${dAt?html`<${DraftNote} at=${dAt} onReset=${()=>{ clrT(); clrQ(); setTitle(quiz?quiz.title:''); setQs(quiz?quiz.qs.map(x=>({...x,opts:[...x.opts,'','','',''].slice(0,4)})):[]); }}/>`:null}<div className="acc-head"><button className="icon-btn" id="qe-back" aria-label="Назад" onClick=${onDone}>${I.back()}</button><div><h1>${TM?'Новый тест':quiz?'Изменить викторину':'Новая викторина'}</h1>${TM?html`<small className="muted">Тест сохранится и в «Моих викторинах» — его можно будет дать другой группе.</small>`:null}</div></div>
+    <div className="acc-form"><label>Название<input id="qe-title" value=${title} maxLength=${ACC_LIM.title} placeholder=${TM?'Например, Тест по Present Perfect':'Например, Present Perfect: разминка'} onChange=${e=>setTitle(e.target.value)}/></label></div>
     <div className="gm-src"><b>Добавить вопросы</b>
       <div className="chips"><button className="chip" id="qe-src-g" aria-pressed=${src==='g'} onClick=${()=>setSrc(src==='g'?null:'g')}>Из грамматики</button><button className="chip" id="qe-src-w" aria-pressed=${src==='w'} onClick=${()=>setSrc(src==='w'?null:'w')}>Из слов</button><button className="chip" id="qe-add" onClick=${()=>add([{q:'',opts:['','','',''],c:0,time:20}])}>Свой вопрос</button></div>
       ${src==='g'?html`<div className="acc-row"><select id="qe-gsel" value=${gsel} onChange=${e=>setGsel(e.target.value)}>${gu.map(l=>html`<option key=${l.id} value=${l.id}>${l.title} — ${l.ru}</option>`)}</select><button className="btn small" id="qe-gadd" onClick=${()=>add(gmFromGrammar(gsel,10))}>+ 10 вопросов</button></div><small className="muted">Вопросы берутся из упражнений этой темы, варианты перемешиваются.</small>`:null}
       ${src==='w'?html`<div className="acc-row"><select id="qe-wsel" value=${wsel} onChange=${e=>setWsel(e.target.value)}>${wu.map(u=>html`<option key=${u.id} value=${u.id}>${u.label}</option>`)}</select><button className="btn small" id="qe-wadd" onClick=${()=>add(gmFromWords(wsel,10))}>+ 10 вопросов</button></div><small className="muted">Перевод слов в обе стороны, неверные варианты — из того же раздела.</small>`:null}
     </div>
     ${!qs.length?html`<p className="empty">Вопросов пока нет. Добавь их из грамматики, из слов или напиши свои.</p>`:html`<ol className="gm-qlist">${qs.map((q,i)=>html`<li key=${i} className="gm-qe">
-      <div className="gm-qe-h"><b>Вопрос ${i+1}</b><div className="chips">${[10,20,30].map(t=>html`<button key=${t} className="chip small" aria-pressed=${q.time===t} onClick=${()=>set(i,{time:t})}>${t} с</button>`)}</div>
+      <div className="gm-qe-h"><b>Вопрос ${i+1}</b><div className="chips">${TM?null:[10,20,30].map(t=>html`<button key=${t} className="chip small" aria-pressed=${q.time===t} onClick=${()=>set(i,{time:t})}>${t} с</button>`)}</div>
         <button className="icon-btn small" aria-label=${'Удалить вопрос '+(i+1)} onClick=${()=>setQs(x=>x.filter((_,j)=>j!==i))}>${I.close()}</button></div>
       <textarea id=${'qe-q-'+i} rows="2" value=${q.q} maxLength=${QUIZ_LIM.q} placeholder="Текст вопроса" onChange=${e=>set(i,{q:e.target.value})}></textarea>
       <div className="gm-qe-opts">${q.opts.map((o,k)=>html`<div key=${k} className=${'gm-qe-opt tl'+k+(q.c===k?' on':'')}><button className="gm-mark" aria-pressed=${q.c===k} aria-label=${'Верный ответ: вариант '+(k+1)} onClick=${()=>set(i,{c:k})}>${GM_SHAPES[k]}</button>
@@ -6200,8 +6494,8 @@ function QuizEdit({be,quiz,onDone,onStart}){ const dk='quiz:'+(quiz&&quiz.id||'n
       ${bad[i]?html`<small className="acc-err">${bad[i]}</small>`:html`<small className="muted">Верный ответ отмечен цветом. Нажми на фигуру, чтобы выбрать другой.</small>`}
     </li>`)}</ol>`}
     <${AccErr} e=${err}/>
-    <div className="actions gm-edit-act">${quiz?html`<button className="btn ghost danger" id="qe-del" onClick=${async()=>{ if(confirm('Удалить викторину?')){ await be.deleteQuiz(quiz.id); onDone(); } }}>Удалить</button>`:null}
-      <button className="btn ghost" id="qe-save" disabled=${!ok||busy} onClick=${()=>save(false)}>Сохранить</button><button className="btn" id="qe-start" disabled=${!ok||busy} onClick=${()=>save(true)}>Сохранить и начать</button></div>
+    ${extra||null}<div className="actions gm-edit-act">${quiz?html`<button className="btn ghost danger" id="qe-del" onClick=${async()=>{ if(confirm('Удалить викторину?')){ await be.deleteQuiz(quiz.id); onDone(); } }}>Удалить</button>`:null}
+      ${TM?null:html`<button className="btn ghost" id="qe-save" disabled=${!ok||busy} onClick=${()=>save(false)}>Сохранить</button>`}<button className="btn" id="qe-start" disabled=${!ok||busy} onClick=${()=>save(true)}>${TM?'Дать группе':'Сохранить и начать'}</button></div>
   </section>`; }
 
 /* ---------- teacher: games tab inside a group ---------- */
@@ -6215,7 +6509,7 @@ function GamesTab({be,user,gid,members,onHost}){ const quizzes=useLive(cb=>be.my
   return html`<div className="gm-tab">
     <p className="muted gm-lead">Вопросы на твоём экране, ученики отвечают с телефонов. Чем быстрее верный ответ, тем больше очков. После каждого вопроса — таблица лидеров.</p>
     <button className="btn wide" id="qz-new" onClick=${()=>{ SFX('pop'); setEdit(true); }}>+ Новая викторина</button><${AccErr} e=${err}/>
-    ${quizzes==null?null:!quizzes.length?html`<p className="empty">Сохранённых викторин нет. Собери первую из грамматики или слов — это займёт минуту.</p>`
+    ${quizzes==null?null:!quizzes.length?html`<p className="empty">Сохранённых викторин нет. Создай первую из грамматики или слов.</p>`
       :html`<ul className="acc-list">${quizzes.map(q=>html`<li key=${q.id} className="gm-qz"><div><b>${q.title}</b><small className="muted">${q.qs.length} ${plural(q.qs.length,'вопрос','вопроса','вопросов')}</small></div>
         <button className="btn small ghost" id=${'qz-ed-'+q.id} onClick=${()=>{ SFX('tap'); setEdit(q); window.scrollTo({top:0}); }}>Изменить</button><button className="btn small" id=${'qz-go-'+q.id} onClick=${()=>start(q)}>Начать</button></li>`)}</ul>`}
   </div>`; }
@@ -6232,7 +6526,8 @@ function GmTiles({opts,dist,correct,pick,onPick,disabled}){ return html`<div cla
 
 function GameHost({be,gid,id,members,onClose}){ useInGame(); const g=useLive(cb=>be.game(gid,id,cb),[gid,id]); const players=useLive(cb=>be.players(gid,id,cb),[gid,id])||[];
   const [key,setKey]=useState(null), [busy,setBusy]=useState(false); const revealed=useRef(-1), boxRef=useRef(null);
-  useEffect(()=>{ let on=true; be.gameKey(gid,id).then(k=>on&&setKey(k)).catch(()=>{}); return ()=>{ on=false; }; },[id]);
+  useEffect(()=>{ let on=true, n=0, t=null; /* the live listener can open the game before startGame has written its key — retry */
+    const get=()=>be.gameKey(gid,id).then(k=>{ if(!on) return; if(k) setKey(k); else if(++n<20) t=setTimeout(get,500); }).catch(()=>{ if(on&&++n<20) t=setTimeout(get,800); }); get(); return ()=>{ on=false; clearTimeout(t); }; },[id]);
   const qs=key?key.qs:[]; const qi=g?g.qi:-1; const Q=qs[qi];
   const left=gmTimer(g&&g.state==='question',g&&g.qAt,Q?Q.time:0);
   const answered=players.filter(p=>p.ans&&p.ans[qi]!=null).length;
@@ -6247,7 +6542,7 @@ function GameHost({be,gid,id,members,onClose}){ useInGame(); const g=useLive(cb=
   useEffect(()=>{ if(g&&g.state==='question'&&Q&&(left<=0||(players.length&&answered>=players.length))) reveal(); },[left<=0,answered,players.length,g&&g.state,qi]);
   const full=()=>{ const el=boxRef.current; try{ if(document.fullscreenElement) document.exitFullscreen(); else if(el&&el.requestFullscreen) el.requestFullscreen(); }catch(e){} };
   if(!g||!key) return html`<p className="muted">Загрузка игры…</p>`;
-  const stop=async()=>{ if(g.state!=='end'&&!confirm('Закончить игру сейчас?')) return; if(g.state!=='end') await be.updateGame(gid,id,{state:'end',endAt:Date.now()}).catch(()=>{}); try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){} onClose(); };
+  const stop=async()=>{ if(g.state!=='end'&&!confirm('Закончить игру сейчас?')) return; if(g.state!=='end'){ /* stay on the results so the class sees the final standings; the button then reads «Закрыть» */ await be.updateGame(gid,id,{state:'end',endAt:Date.now()}).catch(()=>{}); return; } try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){} onClose(); };
   return html`<section className="lq gm-host enter" ref=${boxRef} id="gm-host">
     <div className="gm-top"><div><span className="phase">${g.state==='lobby'?'Ждём учеников':g.state==='end'?'Итоги':'Вопрос '+(qi+1)+' из '+qs.length}</span><h1>${g.title}</h1></div>
       <button className="btn small ghost" id="gm-full" onClick=${full}>На весь экран</button><button className="btn small ghost" id="gm-stop" onClick=${stop}>${g.state==='end'?'Закрыть':'Закончить'}</button></div>
@@ -6322,21 +6617,27 @@ function accRows(members,asg,subs){ return (members||[]).map(m=>{ const s=m.stat
 const accSeen=d=>d==null?'ещё не заходил':d===0?'сегодня':d===1?'вчера':d+' '+plural(d,'день','дня','дней')+' назад';
 
 /* ---------- teacher: progress of the whole group ---------- */
-function GroupProgress({be,user,gid,g,members,asg}){ useExamWide(true); const subs=useGroupSubs(be,gid,asg); const [sort,setSort]=useState('name'), [msg,setMsg]=useState('');
+/* test scores of a whole group: one listener per test; per student — average score and how many tests are done */
+function useGroupTests(be,gid){ const tests=useLive(cb=>be.tests?be.tests(gid,cb):(cb([]),()=>{}),[gid]); const [sc,setSc]=useState({}); const ids=(tests||[]).map(t=>t.id).join('|');
+  useEffect(()=>{ if(!tests) return; const offs=tests.map(t=>be.testScores(gid,t.id,l=>setSc(m=>({...m,[t.id]:l||[]})))); return ()=>offs.forEach(f=>f&&f()); },[ids]);
+  return [tests,sc]; }
+const testStat=(uid,tests,sc)=>{ const list=(tests||[]).map(t=>{ const x=(sc[t.id]||[]).find(y=>y.uid===uid); return {t,p:x?testPct(x):null}; }); const done=list.filter(x=>x.p!=null);
+  return {list,done:done.length,total:list.length,avg:done.length?Math.round(done.reduce((a,x)=>a+x.p,0)/done.length):null}; };
+function GroupProgress({be,user,gid,g,members,asg}){ useExamWide(true); const subs=useGroupSubs(be,gid,asg); const [tests,tsc]=useGroupTests(be,gid); const [sort,setSort]=useState('name'), [msg,setMsg]=useState('');
   if(members==null||asg==null) return html`<p className="muted">Загрузка…</p>`;
   if(!members.length) return html`<p className="empty">В группе пока нет учеников. Пригласи их во вкладке «Ученики».</p>`;
-  let rows=accRows(members,asg,subs);
-  const by={name:(a,b)=>(a.m.name||'').localeCompare(b.m.name||''),seen:(a,b)=>(b.seen==null?1e9:b.seen)-(a.seen==null?1e9:a.seen),debt:(a,b)=>(b.over-a.over)||((a.done/(a.total||1))-(b.done/(b.total||1))),xp:(a,b)=>(b.s.xp||0)-(a.s.xp||0)};
+  let rows=accRows(members,asg,subs).map(r=>({...r,ts:testStat(r.m.uid,tests,tsc)}));
+  const by={test:(a,b)=>(b.ts.avg==null?-1:b.ts.avg)-(a.ts.avg==null?-1:a.ts.avg),name:(a,b)=>(a.m.name||'').localeCompare(b.m.name||''),seen:(a,b)=>(b.seen==null?1e9:b.seen)-(a.seen==null?1e9:a.seen),debt:(a,b)=>(b.over-a.over)||((a.done/(a.total||1))-(b.done/(b.total||1))),xp:(a,b)=>(b.s.xp||0)-(a.s.xp||0)};
   rows=rows.slice().sort(by[sort]);
   const away=rows.filter(r=>r.seen==null||r.seen>=3).length, debt=rows.filter(r=>r.over>0).length, wait=rows.reduce((n,r)=>n+r.wait,0);
-  const report=async r=>{ setMsg(''); const html_=accReportHtml(r,asg,subs,g,user); const name='wordy-otchet-'+String(r.m.name||'uchenik').replace(/\s+/g,'-').slice(0,30)+'-'+dayKey()+'.html';
+  const report=async r=>{ setMsg(''); const html_=accReportHtml(r,asg,subs,g,user,r.ts); const name='wordy-otchet-'+String(r.m.name||'uchenik').replace(/\s+/g,'-').slice(0,30)+'-'+dayKey()+'.html';
     const res=await saveFile(name,html_); setMsg(res==='saved'||res==='link'?'Отчёт для '+(r.m.name||'ученика')+' сохранён. Открой его в браузере — его можно распечатать или сохранить в PDF.':'Не получилось сохранить отчёт.'); };
   return html`<div className="gp" id="gp">
     <div className="gp-sum"><span><b>${rows.length}</b> ${plural(rows.length,'ученик','ученика','учеников')}</span>
       <span className=${away?'warn':''}><b>${away}</b> не заходили 3+ дня</span><span className=${debt?'bad':''}><b>${debt}</b> с долгами по домашке</span><span className=${wait?'warn':''}><b>${wait}</b> ${plural(wait,'ответ','ответа','ответов')} ждут проверки</span></div>
-    <div className="gp-sort" role="group" aria-label="Сортировка"><span className="muted">Сортировать:</span>${[['name','по имени'],['seen','кто давно не был'],['debt','по долгам'],['xp','по XP']].map(([k,t])=>html`<button key=${k} className="chip small" id=${'gp-s-'+k} aria-pressed=${sort===k} onClick=${()=>setSort(k)}>${t}</button>`)}</div>
+    <div className="gp-sort" role="group" aria-label="Сортировка"><span className="muted">Сортировать:</span>${[['name','по имени'],['seen','кто давно не был'],['debt','по долгам'],['test','по тестам'],['xp','по XP']].map(([k,t])=>html`<button key=${k} className="chip small" id=${'gp-s-'+k} aria-pressed=${sort===k} onClick=${()=>setSort(k)}>${t}</button>`)}</div>
     ${msg?html`<p className="acc-ok" role="status">${msg}</p>`:null}
-    <div className="gp-scroll"><table className="gp-t"><thead><tr><th scope="col">Ученик</th><th scope="col">Был</th><th scope="col">Слова</th><th scope="col">Грамматика</th><th scope="col">XP · серия</th><th scope="col">IELTS</th><th scope="col">Домашка</th><th scope="col">Слабые места</th><th scope="col"><span className="sr-only">Отчёт</span></th></tr></thead>
+    <div className="gp-scroll"><table className="gp-t"><thead><tr><th scope="col">Ученик</th><th scope="col">Был</th><th scope="col">Слова</th><th scope="col">Грамматика</th><th scope="col">XP · серия</th><th scope="col">IELTS</th><th scope="col">Домашка</th><th scope="col">Тесты</th><th scope="col">Слабые места</th><th scope="col"><span className="sr-only">Отчёт</span></th></tr></thead>
     <tbody>${rows.map(r=>html`<tr key=${r.m.uid} id=${'gp-'+r.m.uid}>
       <th scope="row"><span className="gp-who">${accAva({name:r.m.name,avatar:r.m.avatar})}<span><b>${r.m.name||'Ученик'}</b><small className="muted">${r.s.level||'—'}</small></span></span></th>
       <td className=${r.seen==null||r.seen>=3?'warn':''}>${accSeen(r.seen)}</td>
@@ -6345,13 +6646,14 @@ function GroupProgress({be,user,gid,g,members,asg}){ useExamWide(true); const su
       <td><b>${(r.s.xp||0).toLocaleString(LOC)}</b><small className="muted">${r.s.streak||0} ${plural(r.s.streak||0,'день','дня','дней')}</small></td>
       <td><b>${r.s.band!=null?r.s.band:'—'}</b><small className="muted">${r.s.mocks?r.s.mocks+' '+plural(r.s.mocks,'тест','теста','тестов'):''}</small></td>
       <td className=${r.over?'bad':''}><b>${r.done}/${r.total}</b><small>${r.over?r.over+' '+plural(r.over,'просрочено','просрочено','просрочено'):r.wait?r.wait+' ждут проверки':r.late?r.late+' с опозданием':r.total&&r.done===r.total?'всё сдано':''}</small></td>
+      <td className=${r.ts.avg!=null&&r.ts.avg<50?'bad':''}><b>${r.ts.avg!=null?r.ts.avg:'—'}</b><small className="muted">${r.ts.total?'сдано '+r.ts.done+' из '+r.ts.total:''}</small></td>
       <td className="gp-weak">${[...(r.s.gweak||[]),...(r.s.qweak||[])].slice(0,3).join(', ')||html`<span className="muted">—</span>`}</td>
       <td><button className="btn small ghost" id=${'gp-rep-'+r.m.uid} onClick=${()=>report(r)}>Отчёт</button></td></tr>`)}</tbody></table></div>
     <p className="muted gp-note">Статистика обновляется, когда ученик занимается в Wordy со своего аккаунта. «Слабые места» — темы грамматики с одной звездой и типы заданий IELTS, где меньше 70% верных.</p>
   </div>`; }
 
 /* ---------- printable report for parents (one student) ---------- */
-function accReportHtml(r,asg,subs,g,teacher){ const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function accReportHtml(r,asg,subs,g,teacher,ts){ const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const s=r.s||{}, d=new Date().toLocaleDateString(LOC,{day:'numeric',month:'long',year:'numeric'});
   const hw=(asg||[]).map(a=>{ const x=(subs[a.id]||{})[r.m.uid]; const du=accDue(a.due);
     const st=accDone(x)?(x.status==='checked'?'проверено':'сдано, ждёт проверки')+(accLate(a,x)?' (с опозданием)':''):x&&x.status==='returned'?'на доработке':du&&du.overdue?'не сдано, срок прошёл':'не сдано';
@@ -6366,6 +6668,7 @@ function accReportHtml(r,asg,subs,g,teacher){ const esc=x=>String(x==null?'':x).
    +'<div class="tiles"><div class="tile"><b>'+(s.learned!=null?s.learned:'—')+'</b><span>слов выучено</span></div><div class="tile"><b>'+(s.gdone!=null?s.gdone:'—')+'</b><span>тем грамматики</span></div><div class="tile"><b>'+(s.streak||0)+'</b><span>дней подряд</span></div><div class="tile"><b>'+(s.band!=null?s.band:'—')+'</b><span>пробный IELTS</span></div></div>'
    +'<h2>Активность</h2><p>Последний раз заходил(а) в Wordy: '+esc(accSeen(r.seen))+'. Опыт: '+(s.xp||0)+' XP. Пробных тестов IELTS: '+(s.mocks||0)+'.</p>'
    +(weak.length?'<h2>Над чем работаем</h2><ul>'+weak.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>':'')
+   +(ts&&ts.total?'<h2>Тесты'+(ts.avg!=null?': средний балл '+ts.avg+' из 100':'')+'</h2><table><tr><th>Тест</th><th>Балл</th></tr>'+ts.list.map(x=>'<tr><td>'+esc(x.t.title)+'</td><td>'+(x.p!=null?x.p+' из 100':'не сдан')+'</td></tr>').join('')+'</table>':'')
    +((asg||[]).length?'<h2>Домашние задания: сдано '+r.done+' из '+r.total+'</h2><table><tr><th>Задание</th><th>Срок</th><th>Статус</th><th>Оценка</th></tr>'+hw+'</table>':'')
    +'<p class="muted" style="margin-top:28px;font-size:12px">Баллы пробных тестов ориентировочные и не заменяют официальный экзамен. Отчёт сформирован в Wordy.</p></div><\/body><\/html>'; }
 
@@ -6373,18 +6676,24 @@ function accReportHtml(r,asg,subs,g,teacher){ const esc=x=>String(x==null?'':x).
 function HomeHomework(){ const {be,user}=useAcc(); const groups=useLive(cb=>be&&user&&user.role==='student'?be.myGroups(cb):(cb([]),()=>{}),[be,user&&user.uid,user&&(user.groups||[]).join()]);
   const [items,setItems]=useState({}); const gids=(groups||[]).map(g=>g.id).join('|');
   useEffect(()=>{ if(!be||!user||user.role!=='student'||!groups) return; const offs=[];
-    groups.forEach(g=>{ offs.push(be.assignments(g.id,list=>setItems(m=>({...m,[g.id]:{g,list:list||[],subs:(m[g.id]||{}).subs||{}}})))); });
+    groups.forEach(g=>{ offs.push(be.assignments(g.id,list=>setItems(m=>({...m,[g.id]:{...(m[g.id]||{}),g,list:list||[],subs:(m[g.id]||{}).subs||{}}}))));
+      if(be.tests) offs.push(be.tests(g.id,list=>setItems(m=>({...m,[g.id]:{list:[],subs:{},...(m[g.id]||{}),g,tests:(list||[]).filter(t=>t.open)}})))); });
     return ()=>offs.forEach(f=>f&&f()); },[gids]);
   if(!user||user.role!=='student'||!groups||!groups.length) return null;
   return html`<${HomeHwList} be=${be} items=${items}/>`; }
-function HomeHwList({be,items}){ const all=[]; Object.values(items).forEach(({g,list})=>list.forEach(a=>all.push({g,a})));
+function HomeHwList({be,items}){ const all=[], tl=[]; Object.values(items).forEach(({g,list,tests})=>{ (list||[]).forEach(a=>all.push({g,a})); (tests||[]).forEach(t=>tl.push({g,t})); });
   const [subs,setSubs]=useState({}); const ids=all.map(x=>x.g.id+'/'+x.a.id).join('|');
   useEffect(()=>{ const offs=all.map(({g,a})=>be.mySub(g.id,a.id,s=>setSubs(m=>({...m,[g.id+'/'+a.id]:s||null})))); return ()=>offs.forEach(f=>f&&f()); },[ids]);
-  const todo=all.filter(x=>!accDone(subs[x.g.id+'/'+x.a.id])).map(x=>({...x,d:accDue(x.a.due)})).sort((p,q)=>(p.d?p.d.end:9e15)-(q.d?q.d.end:9e15));
+  /* a test counts as done once the student's own result exists */
+  const [tres,setTres]=useState({}); const tids=tl.map(x=>x.g.id+'/'+x.t.id).join('|');
+  useEffect(()=>{ const offs=tl.map(({g,t})=>be.testResults(g.id,t.id,r=>setTres(m=>({...m,[g.id+'/'+t.id]:!!(r&&r.length)})))); return ()=>offs.forEach(f=>f&&f()); },[tids]);
+  const tests=tl.filter(x=>tres[x.g.id+'/'+x.t.id]===false);
+  const todo=[...all.filter(x=>!accDone(subs[x.g.id+'/'+x.a.id])).map(x=>({...x,d:accDue(x.a.due)})),...tests.map(x=>({...x,d:null}))].sort((p,q)=>(p.d?p.d.end:9e15)-(q.d?q.d.end:9e15));
   if(!todo.length) return null; const over=todo.filter(x=>x.d&&x.d.overdue).length;
-  const open=x=>{ SFX('pop'); try{ window.dispatchEvent(new CustomEvent('wordy-open-asg',{detail:{gid:x.g.id,aid:x.a.id}})); }catch(e){} };
+  const open=x=>{ SFX('pop'); try{ window.dispatchEvent(new CustomEvent('wordy-open-asg',{detail:x.t?{gid:x.g.id,tid:x.t.id}:{gid:x.g.id,aid:x.a.id}})); }catch(e){} };
   return html`<section className=${'home-hw enter'+(over?' late':'')} id="home-hw" style=${{'--i':1}}><div className="home-hw-h"><b>Домашка</b><span className="muted">${todo.length} ${plural(todo.length,'задание','задания','заданий')}${over?' · '+over+' просрочено':''}</span></div>
-    <ul>${todo.slice(0,3).map(x=>html`<li key=${x.g.id+x.a.id}><button className="home-hw-it" id=${'hh-'+x.a.id} onClick=${()=>open(x)}><span><b>${x.a.title}</b><small className="muted">${x.g.name}</small></span><${AccDue} a=${x.a} s=${subs[x.g.id+'/'+x.a.id]}/></button></li>`)}</ul></section>`; }
+    <ul>${todo.slice(0,3).map(x=>x.t?html`<li key=${x.g.id+x.t.id}><button className="home-hw-it" id=${'hh-t-'+x.t.id} onClick=${()=>open(x)}><span><b translate="no">${x.t.title}</b><small className="muted">${x.g.name}</small></span><span className="acc-st warn">Тест</span></button></li>`
+      :html`<li key=${x.g.id+x.a.id}><button className="home-hw-it" id=${'hh-'+x.a.id} onClick=${()=>open(x)}><span><b>${x.a.title}</b><small className="muted">${x.g.name}</small></span><${AccDue} a=${x.a} s=${subs[x.g.id+'/'+x.a.id]}/></button></li>`)}</ul></section>`; }
 
 /* ================= SIGN-UP: one-tap providers, guest invitation, account-only certificates ================= */
 const ICO_GOOGLE=html`<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
@@ -6473,7 +6782,7 @@ function InstallCard(){ const {bip,done,setBip}=useInstall(); const [hide,setHid
       if(r&&r.outcome==='accepted'){ setState('ok'); setSteps(true); try{ localStorage.setItem('wordy.installed','1'); }catch(e){} } else { setState(''); setSteps(true); } }catch(e){ setState(''); setSteps(true); } };
   return html`<section className="inst-card enter" id="inst-card" style=${{'--i':1}}>
     <div className="gc-h"><b>Установи Wordy на телефон</b><button className="icon-btn small" id="inst-later" aria-label="Не сейчас" onClick=${later}>${I.close()}</button></div>
-    ${state==='ok'?html`<p className="acc-ok" role="status">Устанавливается. Значок Wordy появится на главном экране через несколько секунд. Если не появился — нажми кнопку ещё раз или установи вручную по шагам.</p>`
+    ${state==='ok'?html`<p className="acc-ok" role="status">Идёт установка. Значок Wordy появится на главном экране через несколько секунд. Если этого не произошло, нажми кнопку ещё раз или установи вручную.</p>`
       :html`<p className="muted">Значок на главном экране, открывается как обычное приложение и работает без интернета.</p>`}
       <button className="btn wide inst-btn" id="inst-go" disabled=${state==='asking'} onClick=${install}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M5 21h14"/></svg>${isIOS()&&!bip?'Как установить':'Установить приложение'}</button>
       ${steps||(!bip&&isIOS())?html`<${InstallSteps}/>`:null}
@@ -6506,7 +6815,7 @@ function useBack(active,fn){ const ref=useRef(fn); ref.current=fn; const [n,setN
     return ()=>{ const i=BACK_STACK.indexOf(h); if(i>=0) BACK_STACK.splice(i,1); if(!h.done){ backSkip++; try{ history.back(); }catch(e){ backSkip--; } } }; },[!!active,n]); }
 
 /* ================= FIRST-RUN TOUR: highlights the real interface, one idea per step ================= */
-const TOUR_STEPS=__WD[1294];
+const TOUR_STEPS=__WD[1206];
 function Tour({onDone}){ const [i,setI]=useState(0), [box,setBox]=useState(null); const cardRef=useRef(null);
   const steps=useMemo(()=>TOUR_STEPS.filter(s=>!s.sel||document.querySelector(s.sel)),[]); const s=steps[Math.min(i,steps.length-1)];
   useEffect(()=>{ const r=document.documentElement; r.classList.add('in-game','in-tour'); return ()=>r.classList.remove('in-game','in-tour'); },[]);
@@ -6587,7 +6896,9 @@ function wgScore(g,a){ const r=Array(a.length).fill('x'), c={};
   for(let i=0;i<a.length;i++){ if(r[i]!=='g'&&c[g[i]]){ r[i]='y'; c[g[i]]--; } }
   return r; }
 const wgInfo=en=>ALL.find(w=>w.en===en)||{en,ru:'',def:'',ipa:'',ex:''};
-const WG_HINTS=[['def','Определение',0],['ru','Перевод',10],['letter','Открыть букву',15],['elim','Убрать 5 лишних букв',10]];
+const WG_HINTS=[['def','Определение',0],['elim','Убрать 5 лишних букв',10],['letter','Открыть букву',15],['ru','Перевод',25]];
+/* the definition is a clue, not the answer: hide the word itself and its forms (cats, played, studying…) */
+const wgMask=(def,w)=>{ const a=String(w||'').toLowerCase().replace(/[^a-z]/g,''); if(!a||!def) return def||''; const stem=a.length>=4?a.replace(/(e|y)$/,''):a; return String(def).replace(new RegExp('\\b'+stem+'[a-z]*','gi'),m=>'_'.repeat(Math.min(8,m.length))); };
 
 function newWgLevel(s){ const g=s.wg||{lvl:1,used:[]}, cfg=wgCfg(g.lvl);
   const words=wgPool(cfg,g.used||[]).slice(0,cfg.n).map(w=>w.en);
@@ -6616,7 +6927,7 @@ function WordGame({st,update,onExit,active}){
     if(rows.includes(g)){ note('Это слово уже было'); setShake(x=>x+1); return; }
     setBusy(true);
     wgValid(g).then(valid=>{ setBusy(false);
-      if(valid===false&&g!==ans){ note('Такого слова нет. Вводи только настоящие слова'); setShake(x=>x+1); SFX('wrong'); W('react','think'); return; }
+      if(valid===false&&g!==ans){ note('Такого слова нет в словаре'); setShake(x=>x+1); SFX('wrong'); W('react','think'); return; }
       const nr=[...rows,g]; setTyped('');
       if(g===ans){ const n=nr.length, coins=5+cfg.len+2*(cfg.tries-n), xp=coins*2;
         update(s=>{ const w=s.wg, c=w.cur; return {coins:s.coins+coins,xp:s.xp+xp,...gDay(s),
@@ -6625,7 +6936,7 @@ function WordGame({st,update,onExit,active}){
       } else {
         setCur(()=>({rows:nr}));
         const sc=wgScore(g,ans), gr=sc.filter(x=>x==='g').length;
-        if(nr.length>=cfg.tries) setTimeout(()=>{ SFX('fail'); W('react','encourage'); W('say','Не угадали — бывает. Зато теперь знаем новое слово!',0,true); },cfg.len*90+250);
+        if(nr.length>=cfg.tries) setTimeout(()=>{ SFX('fail'); W('react','encourage'); W('say','Не угадано. Зато теперь это слово знакомо.',0,true); },cfg.len*90+250);
         else if(gr>=cfg.len-1) setTimeout(()=>{ W('react','happy'); W('say','Почти! Одна буква осталась!'); },cfg.len*90+200);
         else if(gr>=2) setTimeout(()=>W('react','nod'),cfg.len*90+200);
       }
@@ -6678,7 +6989,7 @@ function WordGame({st,update,onExit,active}){
     <div className="wg-head" data-perch="card"><div className="wg-hl"><b>Уровень ${cur.lvl}</b><span className="wg-chips"><i>${cfg.len} ${plural(cfg.len,'буква','буквы','букв')}</i><i>${cfg.tries} ${plural(cfg.tries,'попытка','попытки','попыток')}</i><i>до ${cfg.cefr[cfg.cefr.length-1]}</i></span></div>
       <div className="wg-dots" aria-label=${'Слово '+(cur.i+1)+' из '+cur.words.length}>${cur.words.map((_,k)=>html`<i key=${k} className=${(cur.res||{})[k]?'ok':k===cur.i?'now':''}></i>`)}<small>${cur.i+1}/${cur.words.length}</small></div></div>
     <div className="wg-hints">${WG_HINTS.map(([id,n,cost])=>{ const used=id!=='letter'&&h[id]; return html`<button key=${id} id=${'wg-h-'+id} className=${'wg-hb'+(used?' used':'')} disabled=${over||used} onClick=${()=>hint(id,cost)}><span className="wg-hi" aria-hidden="true">${{def:'Aa',ru:'Ру',letter:'A?',elim:'✕'}[id]}</span>${n}${used?html` <em>✓</em>`:cost?html` <em>${I.coin()}${cost}</em>`:html` <em>бесплатно</em>`}</button>`; })}</div>
-    ${h.def||h.ru||(h.letters||[]).length||(h.elim||[]).length?html`<div className="wg-hint-box">${h.def?html`<p><b>Значение:</b> ${info.def||'—'}</p>`:null}${h.ru?html`<p><b>Перевод:</b> ${info.ru||'—'}</p>`:null}${(h.letters||[]).length?html`<p><b>Открытые буквы:</b> <span className="wg-mask">${[...ans].map((c,i)=>known.has(i)?c.toUpperCase():'·').join(' ')}</span></p>`:null}${(h.elim||[]).length?html`<p><b>Нет в слове:</b> ${h.elim.map(c=>c.toUpperCase()).join(' ')}</p>`:null}</div>`:null}
+    ${h.def||h.ru||(h.letters||[]).length||(h.elim||[]).length?html`<div className="wg-hint-box">${h.def?html`<p><b>Значение:</b> ${wgMask(info.def,ans)||'—'}</p>`:null}${h.ru?html`<p><b>Перевод:</b> ${info.ru||'—'}</p>`:null}${(h.letters||[]).length?html`<p><b>Открытые буквы:</b> <span className="wg-mask">${[...ans].map((c,i)=>known.has(i)?c.toUpperCase():'·').join(' ')}</span></p>`:null}${(h.elim||[]).length?html`<p><b>Нет в слове:</b> ${h.elim.map(c=>c.toUpperCase()).join(' ')}</p>`:null}</div>`:null}
     <div className="wg-grid" style=${{'--len':cfg.len,'--tries':cfg.tries}} aria-label="Поле догадок">${tiles}</div>
     <p className="wg-msg" role="status">${busy?'Проверяю слово…':msg}</p>
     ${over?html`<div className="wg-reveal enter">
@@ -6721,63 +7032,63 @@ const CW_TOPICS=[
  {id:'colours',cefr:'A1',name:'Цвета',task:'Лови цвета',good:'red blue green yellow black white pink purple orange brown grey gold'.split(' '),bad:'big small tall happy cold fast slow old new long short hot'.split(' '),note:'прилагательное, но не цвет'},
  {id:'clothes',cefr:'A1',name:'Одежда',task:'Лови одежду',good:'shirt jacket dress skirt coat jeans socks scarf hat boots sweater shorts gloves trousers'.split(' '),bad:'bed sofa carpet pillow curtain mirror lamp shelf cup phone clock towel'.split(' '),note:'не одежда'},
  {id:'jobs',cefr:'A1',name:'Профессии',task:'Лови профессии',good:'doctor teacher driver nurse pilot farmer cook dentist lawyer engineer waiter artist singer builder'.split(' '),bad:'hospital school bus kitchen office farm plane court restaurant song brick paint'.split(' '),note:'место или вещь, а не профессия'},
- __WD[1295],
- __WD[1296],
- __WD[1297],
+ __WD[1207],
+ __WD[1208],
+ __WD[1209],
  {id:'plural',cefr:'A2',name:'Множественное число',task:'Лови правильное множественное число',good:'children men women mice teeth feet boxes buses cities babies knives leaves potatoes people sheep'.split(' '),
   bad:[["childs","children"],["mans","men"],["womans","women"],["mouses","mice"],["tooths","teeth"],["foots","feet"],["boxs","boxes"],["citys","cities"],["babys","babies"],["knifes","knives"],["leafs","leaves"],["peoples","people"],["sheeps","sheep"]]},
  {id:'past_irr',cefr:'A2',name:'Past Simple: неправильные глаголы',task:'Лови правильный Past Simple',good:'went saw took gave ate drank wrote bought thought brought taught caught flew swam began spoke knew left felt found made came ran sat'.split(' '),
-  bad:__WD[1298]},
+  bad:__WD[1210]},
  {id:'past_reg',cefr:'A2',name:'Окончание -ed',task:'Лови правильное написание с -ed',good:'stopped studied planned played tried cried danced hoped carried enjoyed shopped lived cooked worked'.split(' '),
   bad:[["stoped","stopped"],["studyed","studied"],["planed","planned"],["plaied","played"],["tryed","tried"],["cryed","cried"],["danceed","danced"],["hopeed","hoped"],["carryed","carried"],["shoped","shopped"],["liveed","lived"],["enjoied","enjoyed"]]},
- __WD[1299],
- __WD[1300],
- __WD[1301],
+ __WD[1211],
+ __WD[1212],
+ __WD[1213],
  {id:'uncount',cefr:'A2',name:'Неисчисляемые',task:'Лови неисчисляемые существительные',good:'water advice information furniture news money luggage homework rice music weather knowledge traffic bread milk research'.split(' '),bad:'apple chair idea car coin egg suggestion suitcase song cup fact problem'.split(' '),note:'исчисляемое: можно сказать two …s'},
  {id:'adverbs',cefr:'A2',name:'Наречия',task:'Лови наречия (как? каким образом?)',good:'quickly well hard fast carefully slowly happily badly easily loudly quietly early late beautifully'.split(' '),
-  bad:__WD[1302]},
- __WD[1303],
- __WD[1304],
+  bad:__WD[1214]},
+ __WD[1215],
+ __WD[1216],
  {id:'syn_big',cefr:'A2',name:'Синонимы big',task:'Лови синонимы слова big',good:'large huge enormous giant vast massive immense gigantic'.split(' '),bad:'tiny small little narrow slim minor short thin'.split(' '),note:'это противоположное: «маленький»'},
  {id:'syn_happy',cefr:'A2',name:'Синонимы happy',task:'Лови синонимы слова happy',good:'glad cheerful delighted joyful pleased content thrilled overjoyed'.split(' '),bad:'sad upset gloomy miserable angry worried bored lonely'.split(' '),note:'это не «счастливый»'},
- __WD[1305],
+ __WD[1217],
  {id:'v3',cefr:'B1',name:'Третья форма глагола',task:'Лови третью форму (V3)',good:'gone seen taken given eaten written been done broken chosen forgotten spoken known flown swum begun'.split(' '),
-  bad:__WD[1306]},
- __WD[1307],
- __WD[1308],
- __WD[1309],
- __WD[1310],
+  bad:__WD[1218]},
+ __WD[1219],
+ __WD[1220],
+ __WD[1221],
+ __WD[1222],
  {id:'spelling',cefr:'B1',name:'Правописание',task:'Лови слова без ошибок',good:'necessary beautiful because friend which believe separate tomorrow different really until address receive government'.split(' '),
-  bad:__WD[1311]},
+  bad:__WD[1223]},
  {id:'formal',cefr:'B2',name:'Формальные слова (IELTS)',task:'Лови формальные слова для эссе',good:'obtain purchase assist commence require sufficient numerous approximately demonstrate significant inquire reside consequently furthermore'.split(' '),
-  bad:__WD[1312]},
- __WD[1313],
- __WD[1314],
- __WD[1315],
+  bad:__WD[1224]},
+ __WD[1225],
+ __WD[1226],
+ __WD[1227],
 ];
 CW_TOPICS.push(
  {id:'numbers',cefr:'A1',name:'Числа',task:'Лови числа',good:'one two three four five six seven eight nine ten eleven twelve'.split(' '),bad:'red cat book sun milk chair hand blue tree fish bag pen'.split(' '),note:'не число'},
  {id:'family',cefr:'A1',name:'Семья',task:'Лови членов семьи',good:'mother father sister brother aunt uncle cousin grandma grandpa daughter son wife husband'.split(' '),bad:'teacher doctor friend neighbour driver pilot farmer nurse boss classmate'.split(' '),note:'не родственник'},
- __WD[1316],
- __WD[1317],
- __WD[1318],
- __WD[1319],
+ __WD[1228],
+ __WD[1229],
+ __WD[1230],
+ __WD[1231],
  {id:'weather',cefr:'A2',name:'Погода',task:'Лови слова о погоде',good:'sunny rainy windy cloudy snowy foggy stormy hot cold warm freezing'.split(' '),bad:'happy hungry tired angry busy sleepy lazy proud'.split(' '),note:'это про людей, не про погоду'},
- __WD[1320],
- __WD[1321],
- __WD[1322],
- __WD[1323],
- __WD[1324],
- __WD[1325],
- __WD[1326],
- __WD[1327],
- __WD[1328],
- __WD[1329],
- __WD[1330],
- __WD[1331],
- __WD[1332],
- __WD[1333],
- __WD[1334]
+ __WD[1232],
+ __WD[1233],
+ __WD[1234],
+ __WD[1235],
+ __WD[1236],
+ __WD[1237],
+ __WD[1238],
+ __WD[1239],
+ __WD[1240],
+ __WD[1241],
+ __WD[1242],
+ __WD[1243],
+ __WD[1244],
+ __WD[1245],
+ __WD[1246]
 );
 /* English mode: topics built on Russian translations (false friends, typical Russian mistakes…) make no sense without Russian */
 if(EN){ const cy=/[А-Яа-яЁё]/; for(let i=CW_TOPICS.length-1;i>=0;i--){ if(cy.test(JSON.stringify([CW_TOPICS[i].good,CW_TOPICS[i].bad]))) CW_TOPICS.splice(i,1); } }
@@ -6848,7 +7159,7 @@ function CatchGame({st,update,onExit,active}){
   const top=html`<div className="sess-top"><button className="icon-btn" id="cw-close" onClick=${()=>{ SFX('tap'); if(phase==='pick') onExit(); else { if(E.current){ E.current.stop=true; E.current.dead=true; } setPhase('pick'); } }} aria-label=${phase==='pick'?'Закрыть':'К темам'}>${phase==='pick'?I.close():I.back()}</button><span className="phase" style=${{flex:1}}>Спаси Wordy</span>
     ${phase==='play'||phase==='pause'?html`<span className="cw-hearts" aria-label=${'Жизней: '+hud.lives}>${[0,1,2].map(i=>html`<i key=${i+(i<hud.lives?'on':'off')} className=${i<hud.lives?'on':'off'}>♥</i>`)}</span><b className="cw-score" aria-label="Очки">${hud.score}</b>`:null}</div>`;
   if(phase==='pick') return html`<section>${top}
-    <div className="cw-intro" data-perch="card"><b>Лови правильные слова</b><p>Води пальцем по полю — Wordy побежит за ним. Подставляй его под правильные слова и уводи от неправильных. Три ошибки — и он плюхается в лужу.</p></div>
+    <div className="cw-intro" data-perch="card"><b>Лови правильные слова</b><p>Веди пальцем по полю — Wordy бежит следом. Лови правильные слова и уклоняйся от неправильных. Три ошибки — конец игры.</p></div>
     ${CW_LV.map(lv=>html`<div key=${lv}><div className="sec-h"><h2>${lv==='IELTS'||lv==='SAT'?lv:'Уровень '+lv}</h2></div><div className="cw-topics">${CW_TOPICS.filter(t=>t.cefr===lv).map(t=>html`<button key=${t.id} id=${'cw-'+t.id} className="cw-topic" data-lv=${lv} onClick=${()=>start(t.id)}><b>${t.name}</b><small>${t.task}</small><span className="cwt-ex"><i>${t.good[0]}</i><s>${Array.isArray(t.bad[0])?t.bad[0][0]:t.bad[0]}</s></span>${best[t.id]?html`<span className="cwt-best">★ ${best[t.id]}</span>`:null}</button>`)}</div></div>`)}
   </section>`;
   if(phase==='over'&&res){ const sc=res.score, stars=sc>=25?3:sc>=12?2:sc>=5?1:0;
@@ -6928,6 +7239,8 @@ function CrossGame({st,update,onExit,active}){
   const cells=ok?cxCells(cur):{}, found=ok?cur.found:[], openSet=new Set(ok?cur.open||[]:[]);
   const isOpen=k=>openSet.has(k)||cells[k].ws.some(wi=>found.includes(cur.words[wi].w));
   const N=ok?cur.letters.length:0, R=N<=5?78:N<=6?88:96, SZ=R*2+64;
+  /* phones narrower than wheel + two hint buttons: hints go on a row under the wheel */
+  const narrow=Math.min(window.innerWidth||400,640)-36<SZ+120;
   const HIT=Math.min(28,R*Math.sin(Math.PI/Math.max(N,3))*(N>=7?.55:.66));
   const pos=i=>{ const a=-Math.PI/2+i*2*Math.PI/N; return {x:SZ/2+R*Math.cos(a),y:SZ/2+R*Math.sin(a)}; };
   const word=path.map(i=>cur.letters[i]).join('');
@@ -6974,7 +7287,7 @@ function CrossGame({st,update,onExit,active}){
       ${(cur.bonus||[]).length?html`<p className="gw-next">Бонусные слова: ${cur.bonus.map(w=>html`<i key=${w}>${w}</i>`)}</p>`:null}
       <p className="gw-next">${cfgN.len>cfgO.len?html`Дальше: <i>${cfgN.len} ${plural(cfgN.len,'буква','буквы','букв')}</i><i>больше слов</i>`:cur.lvl>=CX_MAX?'Максимальная сложность — дальше новые кроссворды.':'Дальше — новый кроссворд.'}</p>
     <//></section>`; }
-  const cs=`max(22px, min(40px, calc((min(100vw, 640px) - 48px) / ${cur.cols} - 4px), calc((100svh - ${SZ+290}px) / ${cur.rows} - 4px)))`;
+  const cs=`max(22px, min(40px, calc((min(100vw, 640px) - 48px) / ${cur.cols} - 4px), calc((100svh - ${SZ+290+(narrow?62:0)}px) / ${cur.rows} - 4px)))`;
   const grid=[]; for(let r=0;r<cur.rows;r++) for(let c=0;c<cur.cols;c++){ const k=r+','+c, cell=cells[k];
     if(!cell){ grid.push(html`<span key=${k} className="cx-e"></span>`); continue; }
     const o=isOpen(k), fl=flash&&cell.ws.some(wi=>cur.words[wi].w===flash);
@@ -6984,7 +7297,7 @@ function CrossGame({st,update,onExit,active}){
     <p className="cx-sub"><b>Уровень ${cur.lvl}</b> · ${N} ${plural(N,'буква','буквы','букв')} · найдено ${found.length} из ${cur.words.length}${(cur.bonus||[]).length?' · бонус '+cur.bonus.length:''}</p>
     <div className="cx-grid" style=${{gridTemplateColumns:'repeat('+cur.cols+','+cs+')',gridAutoRows:cs}} aria-label="Кроссворд">${grid}</div>
     <div className=${'cx-word'+(msg?' '+msg.k:'')} role="status">${word?word.toUpperCase():msg?msg.t:''}</div>
-    <div className="cx-play">
+    <div className=${'cx-play'+(narrow?' narrow':'')}>
       <button className="cx-tool" id="cx-hint" onClick=${hintLetter} aria-label="Открыть букву за 15 монет"><b>A</b><small>${I.coin()}15</small></button>
       <div className="cx-wheel" ref=${wheel} style=${{width:SZ+'px',height:SZ+'px'}} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
         <svg viewBox=${'0 0 '+SZ+' '+SZ} aria-hidden="true">${lines.length>1?html`<polyline points=${lines.map(p=>p.x+','+p.y).join(' ')} className="cx-line"/>`:null}</svg>
@@ -7104,7 +7417,7 @@ function SpaceGame({st,update,onExit,active}){
       stats=${[[res.waves,plural(res.waves,'волна отбита','волны отбито','волн отбито')],[res.killed,'астероидов сбито'],[res.acc+'%','точность']]}
       actions=${html`<button className="btn ghost" id="sp-menu" onClick=${()=>{ SFX('tap'); setPhase('menu'); }}>Меню</button><button className="btn" id="sp-again" onClick=${start}>Ещё раз</button>`}>
       ${res.bestCombo>=3?html`<p className="gw-next">Лучшая серия без промаха: <i>${res.bestCombo}</i></p>`:null}
-      ${res.missed.length?html`<div className="gw-log"><b>Долетели до планеты — повтори</b>${res.missed.map((m,i)=>html`<p key=${i}><b>${m.en}</b><span>— ${m.ru}</span></p>`)}</div>`:null}
+      ${res.missed.length?html`<div className="gw-log"><b>Слова для повторения</b>${res.missed.map((m,i)=>html`<p key=${i}><b>${m.en}</b><span>— ${m.ru}</span></p>`)}</div>`:null}
     <//></section>`;
   const KB=['qwertyuiop','asdfghjkl','zxcvbnm'];
   const space=html`<div className="sp-kb-sp"><button className=${'wg-k sp-k-space'+(hint===' '?' hint':'')} id="sp-space" onPointerDown=${ev=>{ ev.preventDefault(); key(' '); }}>пробел</button></div>`;
@@ -7209,7 +7522,7 @@ const ESC_ROOMS=[
    {id:'desk',name:'desk',art:EA.desk({x:104,w:92}),act:{type:'look',text:"You open the [drawer|ящик]. There are pencils and an old [comic|комикс]. Nothing useful."}},
    {id:'bed',name:'bed',art:EA.bed({x:196}),act:{type:'look',text:"The bed is not made. Under the [blanket|одеяло] there is only one sock."}},
    {id:'teddy',name:'teddy bear',art:EA.teddy({x:300,y:216}),act:{type:'look',text:"A [teddy bear|плюшевый мишка] holds a card: «The code is 999». Hmm… teddy bears always [lie|врут]!"}},
-   {id:'pillow',name:'pillow',art:EA.pillow({x:240,y:226}),act:__WD[1335]},
+   {id:'pillow',name:'pillow',art:EA.pillow({x:240,y:226}),act:__WD[1247]},
    {id:'plant',name:'plant',art:EA.plant({x:84,y:300}),act:{type:'look',text:"A green plant in a pot. It needs some water."}},
    {id:'rug',name:'rug',art:EA.rug({x:230,y:372}),act:{type:'look',text:"A soft red [rug|коврик]. You look under it — nothing, only dust."}},
    {id:'box',name:'box',art:EA.box({x:120,y:330}),act:{type:'lock',kind:'digits',len:3,answer:'472',prompt:'The box has a lock with three numbers.',open:{give:'key',text:"Click! Inside the box there is a small golden [key|ключ]."}}}],
@@ -7244,11 +7557,11 @@ const ESC_ROOMS=[
  {id:'r4',cefr:'B1',title:'The Old Library',ru:'Старая библиотека',intro:'Профессор Грей спрятал выход из своей библиотеки за загадками. Читай внимательно: важна каждая деталь.',
   bg:{wall:'#5E7A6B',pat:'panels',floor:'wood',fc:'#8A5A36'},
   objs:[
-   {id:'shelf',name:'bookshelf',art:EA.shelf(__WD[1336]),act:{type:'look',text:"Four bright books stand on the middle shelf. Each has a number on its [spine|корешок]: red — 3, green — 1, yellow — 6, blue — 8."}},
+   {id:'shelf',name:'bookshelf',art:EA.shelf(__WD[1248]),act:{type:'look',text:"Four bright books stand on the middle shelf. Each has a number on its [spine|корешок]: red — 3, green — 1, yellow — 6, blue — 8."}},
    {id:'painting',name:'painting',art:EA.frame({x:166,y:60,w:100,h:70,kind:'ship'}),act:{type:'need',item:'uv',locked:"An old painting of a ship at sea. Nothing special… or is there?",text:"Under the UV light, [hidden|скрытые] words appear on the painting: «The exit word is the past form of the verb GO.»"}},
    {id:'door',name:'door',art:EA.door({x:284,c:'#6D4C41'}),act:{type:'lock',kind:'word',answer:'went',prompt:'A lock with letters. Enter the exit word.',exit:true}},
    {id:'table',name:'table',art:EA.table({x:150,w:116}),act:{type:'look',text:"An old wooden table. It smells of [dust|пыль] and coffee."}},
-   {id:'letter',name:'letter',art:EA.paper({x:176,y:236,r:-6,w:30,h:20}),act:__WD[1337]},
+   {id:'letter',name:'letter',art:EA.paper({x:176,y:236,r:-6,w:30,h:20}),act:__WD[1249]},
    {id:'candle',name:'candle',art:EA.candle({x:246,y:232}),act:{type:'look',text:"A candle and a pen. The pen has [run out of|закончились] ink."}},
    {id:'safe',name:'safe',art:EA.safe({x:176,y:306}),act:{type:'lock',kind:'digits',len:4,answer:'6831',prompt:'The safe has a lock with four numbers.',open:{give:'uv',text:"The safe opens! Inside there is a [UV lamp|ультрафиолетовая лампа] and a note: «Some secrets are [invisible|невидимые].»"}}},
    {id:'globe',name:'globe',art:EA.globe({x:66,y:322}),act:{type:'look',text:"An old globe. Someone has [circled|обвёл] London in red. A clue? No — it's just the professor's [hometown|родной город]."}}],
@@ -7298,14 +7611,14 @@ const ESC_ROOMS=[
  {id:'r8',cefr:'B1',title:"The Detective's Office",ru:'Кабинет детектива',intro:'Из музея украли Золотой кубок. Ты заперт в кабинете детектива, пока не найдёшь лжеца.',
   bg:{wall:'#E4DCCB',pat:'panels',floor:'wood'},
   objs:[
-   {id:'board',name:'board',art:EA.board({x:104,y:44,w:140,h:96}),act:__WD[1338]},
+   {id:'board',name:'board',art:EA.board({x:104,y:44,w:140,h:96}),act:__WD[1250]},
    {id:'poster',name:'poster',art:EA.frame({x:262,y:52,w:80,h:76,kind:'poster',text:'CITY|MUSEUM|since 1987'}),act:{type:'look',text:"CITY MUSEUM — open since 1987. Come and see the Golden Cup!"}},
    {id:'door',name:'door',art:EA.door({x:16}),act:{type:'lock',kind:'digits',len:4,answer:'1987',prompt:'The door has a lock with four numbers.',exit:true}},
    {id:'desk',name:'desk',art:EA.desk({x:100,w:168,c:'#6B4A2E'}),act:{type:'look',text:"The detective's desk. A cup of cold coffee and many papers."}},
    {id:'case',name:'case file',art:EA.paper({x:108,y:214,r:-3,w:34,h:22,c:'#F5D38A'}),act:{type:'note',title:'CASE: The Golden Cup',text:"The Golden Cup was [stolen|украден] from the City Museum last Sunday at 9 p.m. There are three [suspects|подозреваемые]. Their [statements|показания] are on the board. One of them is [lying|лжёт]. Find the liar — the name opens the [cabinet|шкаф]."}},
    {id:'paper',name:'newspaper',art:EA.paper({x:200,y:214,r:5,w:38,h:22,c:'#EDEDE4'}),act:{type:'note',title:'City News — Monday',text:"«Luigi's restaurant is [closed|закрыт] on Sundays and Mondays,» says the [owner|владелец]. «We are open from Tuesday to Saturday.»\nAlso in the news: the new film «Night Train» is two and a half hours long."}},
    {id:'phone',name:'phone',art:EA.phone({x:166,y:218}),act:{type:'note',title:'A voice message',text:"«Hello, Mr White. This is your doctor. Please take your [medicine|лекарство] three times a day and stay in bed until Monday.»"}},
-   {id:'filecab',name:'cabinet',art:EA.filecab({x:288,y:206}),act:__WD[1339]}],
+   {id:'filecab',name:'cabinet',art:EA.filecab({x:288,y:206}),act:__WD[1251]}],
   items:{ticket:{em:'🎟️',name:'ticket',ru:'билет'}},
   chain:[['case','Начни с папки с делом на столе.'],['board','Показания подозреваемых — на доске.'],['paper','Сравни показания с газетой.'],['filecab','Ресторан Luigi\'s по воскресеньям закрыт — лжёт Mr Brown.'],['poster','Год открытия музея — на постере.'],['door','Код двери — 1987.']]},
  {id:'r9',cefr:'B2',title:'The Museum Hall',ru:'Зал музея',intro:'Музей закрылся, а ты остался в зале. Выход открывается кодом — разберись в табличках экспонатов.',
@@ -7325,7 +7638,7 @@ const ESC_ROOMS=[
   bg:{wall:'#E3EEF2',pat:'tiles',floor:'tile',fc:'#B9C4CC'},
   objs:[
    {id:'lights',name:'lights',art:EA.lights({x:88,y:54,on:'green'}),act:{type:'look',text:"A panel with two lights. The red light is [off|выключен]. The green light is on."}},
-   {id:'rules',name:'lab rules',art:EA.frame({x:174,y:40,w:100,h:76,kind:'poster',text:'LAB RULES|Read carefully!'}),act:__WD[1340]},
+   {id:'rules',name:'lab rules',art:EA.frame({x:174,y:40,w:100,h:76,kind:'poster',text:'LAB RULES|Read carefully!'}),act:__WD[1252]},
    {id:'thermo',name:'thermometer',art:EA.thermo({x:110,y:110,t:18}),act:{type:'look',text:"The [thermometer|термометр] shows 18 °C."}},
    {id:'door',name:'door',art:EA.door({x:302,w:54,c:'#9AA5B1'}),act:{type:'look',text:"The door is locked [electronically|электронно]. It is [controlled|управляется] by the computer."}},
    {id:'bottles',name:'bottles',art:EA.bottles({x:178,y:140,list:['#3E7CB1','#4E9A55','#4E9A55','#3E7CB1','#4E9A55','#4E9A55','#3E7CB1','#4E9A55']}),act:{type:'look',text:"A shelf with bottles: three blue ones and five green ones."}},
@@ -7475,7 +7788,7 @@ ESC_ROOMS.push(
    {id:'map',name:'map',art:EA.frame({x:86,y:54,w:110,h:72,kind:'map'}),act:{type:'look',text:"A treasure map. A red X marks a spot on the island. Very old, very [mysterious|загадочно]."}},
    {id:'door',name:'door',art:EA.door({x:14,c:'#5E3A22'}),act:{type:'need',item:'key',locked:"A heavy wooden door with an iron lock.",exit:true}},
    {id:'table',name:'table',art:EA.table({x:110,y:254,w:140,c:'#6B4A2E'}),act:{type:'look',text:"The captain's table. It is covered with wax and [scratches|царапины]."}},
-   {id:'log',name:'logbook',art:EA.paper({x:150,y:238,r:-3,w:34,h:22,c:'#E8D9A8'}),act:__WD[1341]},
+   {id:'log',name:'logbook',art:EA.paper({x:150,y:238,r:-3,w:34,h:22,c:'#E8D9A8'}),act:__WD[1253]},
    {id:'candle',name:'candle',art:EA.candle({x:226,y:236}),act:{type:'look',text:"A candle in a [brass|латунный] holder. It's almost [burnt out|догорела]."}},
    {id:'barrel',name:'barrel',art:EA.barrel({x:290,y:292}),act:{type:'look',text:"A barrel of water. Someone scratched «77» on it. Pirates love lies."}},
    {id:'chest',name:'chest',art:EA.chest({x:60,y:330}),act:{type:'lock',kind:'digits',len:2,answer:'22',prompt:'The chest has a lock with two numbers.',open:{give:'key',text:"The chest opens! Gold coins… and a big iron key."}}}],
@@ -7522,6 +7835,8 @@ ESC_ROOMS.push(
 (()=>{ const L={r1:{light:'window',lx:258,ly:90},r2:{light:'window',lx:268,ly:76},r3:{light:'lamp',lx:180,ly:20},r4:{light:'lamp',lx:246,ly:222},r5:{light:'lamp',lx:180,ly:40,night:true},r6:{light:'lamp',lx:240,ly:30},r7:{light:'window',lx:174,ly:87},r8:{light:'lamp',lx:180,ly:20},r9:{light:'cool',lx:180,ly:20},r10:{light:'cool',lx:180,ly:20}};
   ESC_ROOMS.forEach(r=>{ if(L[r.id]) r.bg={...r.bg,...L[r.id]}; }); })();
 
+/* escape room: a soft nudge for every lock (no numbers, no answer, no translation). The full answer from the chain costs more and comes only after the nudge. */
+const ESC_SOFT=__WD[1254];
 function EscGloss({text}){ const [open,setOpen]=useState({});
   return html`<div className="esc-text">${String(text).split('\n').map((line,li)=>html`<p key=${li}>${line.split(/(\[[^\]]+\])/).map((part,pi)=>{ const m=part.match(/^\[([^|\]]+)\|([^\]]+)\]$/); if(!m) return part; const k=li+':'+pi;
     return html`<button key=${pi} className=${'esc-gl'+(open[k]?' on':'')} onClick=${()=>{ SFX('tap'); setOpen(o=>({...o,[k]:!o[k]})); }}>${m[1]}${open[k]?html`<small>${EN?((dictFind(m[1])||{}).ru||m[2]):m[2]}</small>`:null}</button>`; })}</p>`)}</div>`; }
@@ -7555,7 +7870,7 @@ function EscapeGame({st,update,onExit}){
     setSheet(null); setTip(null); setWin({secs,stars,coins,hints:hn}); SFX('fanfare'); FX('rain',100); W('react','cheer'); W('say','Свобода! Мы выбрались!',0,true); };
   if(!room) return html`<section>
     <div className="sess-top"><button className="icon-btn" id="esc-close" onClick=${()=>{ SFX('tap'); onExit(); }} aria-label="Закрыть">${I.close()}</button><span className="phase">Побег из комнаты</span></div>
-    <div className="esc-intro" data-perch="card"><b>Выберись из комнаты</b><p>Осматривай всё вокруг: открывай ящики, заглядывай под вещи, читай английские записки и находи коды. Непонятное слово — нажми на него. Застрял — кнопка «Подсказка» подсветит нужный предмет.</p></div>
+    <div className="esc-intro" data-perch="card"><b>Выберись из комнаты</b><p>Осматривай предметы, читай записки на английском и находи коды. Нажми на незнакомое слово, чтобы увидеть перевод. Если застрял, используй «Подсказку».</p></div>
     <div className="esc-rooms">${ESC_ROOMS.map((r,i)=>{ const d=done[r.id], locked=i>0&&!done[ESC_ROOMS[i-1].id], inProg=(es.cur||{})[r.id];
       return html`<button key=${r.id} id=${'esc-r-'+r.id} className=${'esc-room'+(d?' done':'')} disabled=${locked} onClick=${()=>openRoom(r)}>
         <span className="esc-rn">${locked?I.lock():i+1}</span><span className="esc-rm"><b>${r.title}</b><small>${r.ru} · ${r.cefr}</small></span>
@@ -7563,12 +7878,14 @@ function EscapeGame({st,update,onExit}){
   </section>`;
   const isDone=id=>{ const o=room.objs.find(x=>x.id===id); if(!o||!rs) return false; const t=o.act.type; return t==='note'||t==='look'?!!rs.seen[id]:!!rs.open[id]; };
   const nextStep=rs?room.chain.find(([id])=>!isDone(id)):null;
-  const hcost=rs&&(rs.hints||0)>0?10:0;
+  /* hints come in steps: first a nudge (free the first time in a room, then 5), the ready answer only after it and for 20 */
+  const soft=nextStep?ESC_SOFT[room.id+':'+nextStep[0]]:null, hlv=nextStep&&rs?((rs.hl||{})[nextStep[0]]||0):0, toAnswer=!!soft&&hlv>0, shown=hlv>=(soft?2:1); /* already bought: showing it again is free */
+  const hcost=!rs||shown?0:toAnswer?20:(rs.hints||0)>0?5:0;
   const hint=()=>{ if(!nextStep) return; if(st.coins<hcost){ SFX('wrong'); W('react','think'); W('say','Не хватает монет на подсказку.',0,true); return; }
-    SFX('pop'); if(hcost) update(s=>({coins:s.coins-hcost})); setRS(c=>({hints:(c.hints||0)+1})); setHl(nextStep[0]); setTip(nextStep[1]); clearTimeout(hlT.current); hlT.current=setTimeout(()=>setHl(null),5000); W('react','nod'); };
+    const id=nextStep[0]; SFX('pop'); if(hcost) update(s=>({coins:s.coins-hcost})); if(!shown) setRS(c=>({hints:(c.hints||0)+1,hl:{...(c.hl||{}),[id]:((c.hl||{})[id]||0)+1}})); setHl(id); setTip(soft&&!toAnswer?soft:nextStep[1]); clearTimeout(hlT.current); hlT.current=setTimeout(()=>setHl(null),5000); W('react','nod'); };
   const head=html`<div className="sess-top"><button className="icon-btn" id="esc-back" onClick=${()=>{ SFX('tap'); setRid(null); setWin(null); }} aria-label="К комнатам">${I.back()}</button><span className="phase" style=${{flex:1}}>${room.title}</span>
     ${!win&&rs?html`<span className="esc-time">${(()=>{ const s=Math.max(0,Math.round((now-rs.t0)/1000)); return Math.floor(s/60)+':'+pad(s%60); })()}</span>
-      <button className="esc-hbtn" id="esc-hint" onClick=${hint} disabled=${!nextStep}><span aria-hidden="true">💡</span><b>Подсказка</b><small>${hcost?html`${I.coin()}${hcost}`:'бесплатно'}</small></button>`:null}</div>`;
+      <button className=${'esc-hbtn'+(toAnswer?' ans':'')} id="esc-hint" onClick=${hint} disabled=${!nextStep} aria-label=${(toAnswer?'Показать ответ':'Подсказка')+(hcost?' за '+hcost+' монет':'')}><span aria-hidden="true">💡</span><b>${toAnswer?'Ответ':'Подсказка'}</b><small>${hcost?html`${I.coin()}${hcost}`:shown?'ещё раз':'бесплатно'}</small></button>`:null}</div>`;
   if(win) return html`<section>${head}<${GameWin} tone="accent" kicker=${'Побег из комнаты · '+room.cefr} title="Ты выбрался!" big=${Math.floor(win.secs/60)+':'+pad(win.secs%60)} bigLabel="время" stars=${win.stars} coins=${win.coins} xp=${win.coins}
       stats=${[[win.hints,plural(win.hints,'подсказка','подсказки','подсказок')],[Object.keys(done).length,plural(Object.keys(done).length,'комната пройдена','комнаты пройдено','комнат пройдено')],[ESC_ROOMS.length,'комнат всего']]}
       actions=${html`<button className="btn ghost" onClick=${()=>{ SFX('tap'); setRid(null); setWin(null); }}>К комнатам</button>${(()=>{ const i=ESC_ROOMS.findIndex(r=>r.id===room.id), nx=ESC_ROOMS[i+1]; return nx?html`<button className="btn" id="esc-next" onClick=${()=>openRoom(nx)}>Следующая комната</button>`:null; })()}`}>
@@ -7716,7 +8033,7 @@ function RunnerGame({st,update,onExit,active}){
     ${phase==='play'||phase==='pause'?html`<button className="icon-btn sp-pbtn" id="rn-pause" aria-label="Пауза" onClick=${()=>{ SFX('tap'); setPhase(p=>p==='play'?'pause':'play'); }}>${phase==='pause'?'▶':'❚❚'}</button>`:null}</div>`;
   if(phase==='menu') return html`<section>${top}
     <div className="rn-menu" data-perch="card"><div className="rn-menu-art" aria-hidden="true"><span className="rn-m-sign a">went</span><span className="rn-m-sign b">goed</span><span className="rn-m-plat"></span><span className="rn-m-ground"></span></div>
-      <h2>Беги и выбирай верное</h2><p>Wordy бежит сам. Впереди ворота с двумя вариантами: верхние на платформе и нижние на земле. Прыгай на платформу, если верный вариант сверху, или беги низом. Перепрыгивай ящики и собирай монеты. Нажми на поле или пробел — прыжок, нажми ещё раз — двойной прыжок.</p>
+      <h2>Беги и выбирай верное</h2><p>Выбирай ворота с верным вариантом: если он сверху — прыгай на платформу, если снизу — беги по земле. Касание или пробел — прыжок, повторное — двойной прыжок.</p>
       <h3 className="sp-h">Темы</h3>
       <div className="rn-lv" role="radiogroup" aria-label="Уровень">${[...CW_LV,'all'].map(k=>html`<button key=${k} role="radio" aria-checked=${lv===k} id=${'rn-lv-'+k} className=${'rn-chip'+(lv===k?' on':'')} onClick=${()=>{ SFX('tap'); setLv(k); }}>${k==='all'?'Все темы':k}</button>`)}</div>
       <h3 className="sp-h">Скорость</h3>
@@ -7726,7 +8043,7 @@ function RunnerGame({st,update,onExit,active}){
   if(phase==='over'&&res) return html`<section>${top}<${GameWin} tone="good" kicker=${'Раннер · '+(lv==='all'?'все темы':lv)+' · '+(RN_SPEED[spd]||RN_SPEED.normal).name.toLowerCase()} title=${res.record?'Рекордный забег!':res.ok>=10?'Отличный забег!':res.ok>=4?'Хороший забег!':'Попробуй ещё раз'} big=${res.dist} bigLabel=${plural(res.dist,'метр','метра','метров')} stars=${res.ok>=15?3:res.ok>=8?2:res.ok>=3?1:0} coins=${res.coins} xp=${Math.round(res.score/2)} record=${res.record}
       stats=${[[res.ok,'ворот пройдено верно'],[res.picked,plural(res.picked,'монета','монеты','монет')+' собрано'],[res.score,'очков']]}
       actions=${html`<button className="btn ghost" id="rn-menu" onClick=${()=>{ SFX('tap'); setPhase('menu'); }}>Меню</button><button className="btn" id="rn-again" onClick=${start}>Ещё забег</button>`}>
-      ${res.log.length?html`<div className="gw-log"><b>Разбор ошибок</b>${res.log.map((l,i)=>html`<p key=${i} className="bad"><s>${l.bad}</s><span>→</span><b>${l.good}</b><span className="muted">· ${l.topic}</span></p>`)}</div>`:html`<p className="gw-next">Ни одних неверных ворот!</p>`}
+      ${res.log.length?html`<div className="gw-log"><b>Разбор ошибок</b>${res.log.map((l,i)=>html`<p key=${i} className="bad"><s>${l.bad}</s><span>→</span><b>${l.good}</b><span className="muted">· ${l.topic}</span></p>`)}</div>`:html`<p className="gw-next">Ни одной ошибки!</p>`}
     <//></section>`;
   return html`<section className="rn">${top}
     <div className=${'rn-field'} ref=${box} onPointerDown=${ev=>{ ev.preventDefault(); if(phase==='play') jump(); }}>
@@ -7769,7 +8086,7 @@ const DR_SCENE=({l,r,state,pick,lv,ls,rs})=>{ const pal=[['#E9DCC8','#D8C8AE','#
     ${door('l',l)}${door('r',r)}
     <rect x="0" y="0" width="360" height="420" fill="url(#drv)" opacity="0"/>
   </svg>`; };
-const DR_DIFF=__WD[1342];
+const DR_DIFF=__WD[1255];
 function DoorsGame({st,update,onExit,active}){
   const rd=(k,v)=>{ try{ return localStorage.getItem(k)||v; }catch(e){ return v; } };
   const [phase,setPhase]=useState('menu'); const [lv,setLv]=useState(()=>rd('wordy.drlv',st.level&&CW_LV.includes(st.level)?st.level:'A2'));
@@ -7815,7 +8132,7 @@ function DoorsGame({st,update,onExit,active}){
     ${phase==='play'||phase==='pause'?html`<button className="icon-btn sp-pbtn" id="dr-pause" aria-label="Пауза" onClick=${()=>{ SFX('tap'); setPhase(p=>p==='play'?'pause':'play'); }}>${phase==='pause'?'▶':'❚❚'}</button>`:null}</div>`;
   if(phase==='menu') return html`<section>${top}
     <div className="rn-menu" data-perch="card"><div className="dr-menu-art" aria-hidden="true">${DR_SCENE({l:'went',r:'goed',state:null,pick:null,lv:1})}</div>
-      <h2>Выбери верную дверь</h2><p>Ты идёшь по коридору. На каждой развилке две двери — на одной верный вариант, на другой ошибка. Нажми на дверь, чтобы пройти дальше. На ответ сначала 10 секунд, и с каждым этажом времени всё меньше.</p>
+      <h2>Выбери верную дверь</h2><p>На каждой развилке две двери: за одной верный вариант, за другой ошибка. На ответ 10 секунд, с каждым этажом — меньше.</p>
       <h3 className="sp-h">Сложность</h3>
       <div className="sp-diff" role="radiogroup" aria-label="Сложность">${Object.entries(DR_DIFF).map(([k,d])=>html`<button key=${k} role="radio" aria-checked=${diff===k} id=${'dr-diff-'+k} className=${'sp-dbtn d-'+k+(diff===k?' on':'')} onClick=${()=>{ SFX('tap'); setDiff(k); }}><b>${d.name}</b><small>${d.sub}</small>${(dr.bestBy||{})[k]?html`<em>★ ${dr.bestBy[k]}</em>`:null}</button>`)}</div>
       <h3 className="sp-h">Темы</h3>
@@ -7905,7 +8222,7 @@ function TetrisGame({st,update,onExit,active}){
     ${phase==='play'||phase==='pause'?html`<button className="icon-btn sp-pbtn" id="tt-pause" aria-label="Пауза" onClick=${()=>{ SFX('tap'); setPhase(p=>p==='play'?'pause':'play'); }}>${phase==='pause'?'▶':'❚❚'}</button>`:null}</div>`;
   if(phase==='menu') return html`<section className="g-tetris">${top}
     <div className="rn-menu g-menu" data-perch="card"><div className="tt-menu-art" aria-hidden="true">${['c','a','t','','s','u','n'].map((ch,i)=>html`<i key=${i} className=${ch?'':'e'} style=${{'--d':i*.08+'s'}}>${ch}</i>`)}</div>
-      <h2>Собирай слова из падающих букв</h2><p>Буквы падают в стакан. Нажми на столбец — буква упадёт туда. Когда буквы по горизонтали (слева направо) или вертикали (сверху вниз) складываются в английское слово из 3+ букв, оно сгорает. Подсказка показывает слово, которое можно собрать из ближайших букв.</p>
+      <h2>Собирай слова из падающих букв</h2><p>Нажми на столбец, чтобы опустить в него букву. Английское слово из 3+ букв по горизонтали или вертикали исчезает. Подсказка показывает слово из ближайших букв.</p>
       <h3 className="sp-h">Сложность</h3>
       <div className="sp-diff tt-diff" role="radiogroup" aria-label="Сложность">${Object.entries(TT_DIFF).map(([k,d])=>html`<button key=${k} role="radio" aria-checked=${diff===k} id=${'tt-diff-'+k} className=${'sp-dbtn d-'+k+(diff===k?' on':'')} onClick=${()=>{ SFX('tap'); setDiff(k); }}><b>${d.name}</b><small>${d.sub}</small></button>`)}</div>
       <div className="sp-best"><span><b>${tt.best||0}</b><small>рекорд</small></span><span><b>${tt.bestWords||0}</b><small>слов за игру</small></span><span><b>${tt.games||0}</b><small>${plural(tt.games||0,'игра','игры','игр')}</small></span></div>
@@ -7946,7 +8263,7 @@ function GamesScreen({game,setGame,st,update,active}){
       <span className="gc-main"><b>${title}</b><small>${desc}</small></span>
       <span className="gc-foot"><em>${meta}</em><span className="gc-go">Играть</span></span></button>`;
   return html`<section className="games">
-    <div className="games-h" data-perch="card"><h2>Игры</h2><p>Учим английский играючи. За каждую игру — монеты.</p>
+    <div className="games-h" data-perch="card"><h2>Игры</h2><p>Английский в игровой форме. За каждую игру начисляются монеты.</p>
       <div className="gh-stats"><span><b>${wg.solved||0}</b><small>${plural(wg.solved||0,'слово угадано','слова угадано','слов угадано')}</small></span><span><b>${cx.solved||0}</b><small>${plural(cx.solved||0,'кроссворд','кроссворда','кроссвордов')}</small></span><span><b>${bestC}</b><small>лучший улов</small></span></div></div>
     ${card('word','gc-word',0,html`<span className="gc-tiles"><i className="g">W</i><i className="y">O</i><i>R</i><i className="g">D</i></span>`,'Угадай слово','Угадай английское слово по буквам. С каждым уровнем слова длиннее, а в уровне их больше — до пяти.','Уровень '+(wg.lvl||1)+' · '+cfg.len+' '+plural(cfg.len,'буква','буквы','букв')+' · '+cfg.n+' '+plural(cfg.n,'слово','слова','слов'),'Угадай слово по буквам!')}
     ${card('cross','gc-cross',1,html`<span className="gc-ring"><i>P</i><i>L</i><i>A</i><i>N</i><i>E</i><i>T</i></span>`,'Слова из букв','Соединяй буквы в круге и заполняй кроссворд. Лишние настоящие слова — бонусные монеты.','Уровень '+(cx.lvl||1)+' · '+xcfg.len+' '+plural(xcfg.len,'буква','буквы','букв'),null)}
@@ -7985,8 +8302,8 @@ function PlanCard({st,update,startReview,startDaily,openLevel,openGame,embed}){
   useEffect(()=>{ if(!p||st.coachSaid===dayKey()) return; const gap=st.lastDay?Math.round((new Date(dayKey())-new Date(st.lastDay))/864e5):0;
     const t=setTimeout(()=>{ update(()=>({coachSaid:dayKey()})); const hi=greeting()+(st.sname?', '+st.sname.split(' ')[0]:'')+'!';
       if(gap>=3){ W('react','wave'); W('say',hi+' Тебя не было '+gap+' '+plural(gap,'день','дня','дней')+' — я скучал. Начнём с короткого повторения?',0,true); }
-      else if(st.lastDay===dayKey(-1)&&st.streak>1){ W('react','happy'); W('say',hi+' Серия '+st.streak+' '+plural(st.streak,'день','дня','дней')+' — не прерывай! '+planLine(st,p),0,true); }
-      else { W('react','wave'); W('say',hi+' '+planLine(st,p),0,true); } },2600); return ()=>clearTimeout(t); },[p&&p.day]);
+      else if(st.lastDay===dayKey(-1)&&st.streak>1){ W('react','happy'); W('say',hi+' Серия '+st.streak+' '+plural(st.streak,'день','дня','дней')+' — не прерывай!',0,true); }
+      else { W('react','wave'); W('say',p.items.length?hi+' План на сегодня готов. Поехали?':hi+' '+planLine(st,p),0,true); } },2600); return ()=>clearTimeout(t); },[p&&p.day]);
   if(!p||!p.items.length) return null;
   const go=it=>{ SFX('pop'); if(it.id==='review') startReview(); else if(it.id==='daily') startDaily(); else if(it.id==='lesson') openLevel(it.i); else openGame(it.g); };
   const row=(it,k)=>{ const d=done[k], title=it.id==='review'?'Повтори '+it.n+' '+plural(it.n,'слово','слова','слов'):it.id==='daily'?'Слова дня':it.id==='lesson'?(it.weak?'Подтяни урок':'Урок грамматики'):'Игра дня',
@@ -8003,8 +8320,8 @@ function PlanCard({st,update,startReview,startDaily,openLevel,openGame,embed}){
 }
 
 /* ---- Wordy's House: rooms to upgrade and decorate, plus the wardrobe ---- */
-const HS_WALLS=__WD[1343];
-const HS_FLOORS=__WD[1344];
+const HS_WALLS=__WD[1256];
+const HS_FLOORS=__WD[1257];
 const C=(name,price,c)=>({name,price,c});
 const HS_ROOMS=[
  {id:'living',name:'Гостиная',houseLv:1,wall:'cream',floor:'wood',light:{light:'window',lx:200,ly:80},
@@ -8182,7 +8499,7 @@ function errFlush(){ if(!TRK.on||!ERRS.n) return; const fb=window.firebase; if(!
   const d={aid:TRK.aid,day,ua:navigator.userAgent.slice(0,120),last:ERRS.last,e:Object.fromEntries(ks.map(k=>[k,FV.increment(snap[k])]))}; ERRS.e={}; ERRS.n=0;
   try{ fb.firestore().doc('errs/'+day+'_'+TRK.aid).set(d,{merge:true}).catch(()=>{ ks.forEach(k=>{ ERRS.e[k]=(ERRS.e[k]||0)+snap[k]; ERRS.n++; }); }); }catch(e){} }
 window.addEventListener('pagehide',()=>errFlush());
-const ST_NAMES=__WD[1345];
+const ST_NAMES=__WD[1258];
 const stName=k=>ST_NAMES[k]||(k.startsWith('game:')?'Игра: '+({word:'Угадай слово',cross:'Слова из букв',space:'Космический тир',doors:'Двери',tetris:'Словопад',escape:'Побег из комнаты',catch:'Спаси Wordy'}[k.slice(5)]||k.slice(5)):k.startsWith('gram:')?'Грамматика':k);
 function stCompute(docs,today){ const days=[]; for(let i=13;i>=0;i--){ const d=new Date(today+'T12:00:00'); d.setDate(d.getDate()-i); days.push(d.toISOString().slice(0,10)); }
   const shift=(day,n)=>{ const d=new Date(day+'T12:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
@@ -8223,7 +8540,7 @@ function OwnerStats(){ const {be,user}=useAcc(); const [open,setOpen]=useState(f
           <ol className="st-fun">${[['Открыли Wordy',data.funnel[0]],['Сделали хоть одно задание',data.funnel[1]],['Вернулись в другой день',data.funnel[2]]].map(([t,n],i)=>html`<li key=${i}><span>${t}</span><b>${n}</b><div><i style=${{width:(data.funnel[0]?100*n/data.funnel[0]:0)+'%'}}></i></div></li>`)}</ol></div>
         <div><h4>Что открывают, 7 дней</h4><ol className="st-top">${data.views.length?data.views.map(([k,n])=>html`<li key=${k}><span>${stName(k)}</span><b>${n}</b></li>`):html`<li><span>Пока пусто</span></li>`}</ol>
           ${data.lvl.length?html`<h4>Уровни</h4><p className="st-lv">${data.lvl.map(([l,n])=>l+' · '+n).join('   ')}</p>`:null}</div></div>
-      ${errs?html`<div className="st-errs"><h4>Сбои ИИ и живых функций, 7 дней</h4>${errs.denied?html`<p className="muted">Нет доступа: задеплой новые правила Firestore (firebase deploy --only firestore).</p>`
+      ${errs?html`<div className="st-errs"><h4>Сбои ИИ и живых функций, 7 дней</h4>${errs.denied?html`<p className="muted">Нет доступа: опубликуй новые правила Firestore (firebase deploy --only firestore).</p>`
         :!errs.sum?html`<p className="muted">Сбоев не было 🎉</p>`:html`<p><b>${errs.sum}</b> ${plural(errs.sum,'сбой','сбоя','сбоев')} у <b>${errs.dev}</b> ${plural(errs.dev,'устройства','устройств','устройств')}</p>
         <ol className="st-top">${errs.top.map(([k,n])=>html`<li key=${k}><span>${ERR_NAMES(k)}</span><b>${n}</b></li>`)}</ol>
         ${errs.last.length?html`<details><summary>Последние сообщения</summary>${errs.last.map(([d,t],i)=>html`<p key=${i} className="st-errmsg"><small>${d}</small> ${t}</p>`)}</details>`:null}`}</div>`:null}
@@ -8335,7 +8652,7 @@ function TourAsk({onYes,onNo}){
 function AgeAsk({onPick}){ const [a,setA]=useState(null);
   return html`<div className="sheet-wrap"><div className="sheet tour-ask enter" role="dialog" aria-modal="true" aria-labelledby="age-t">
     <h3 id="age-t">Сколько тебе лет?</h3>
-    <p>Это нужно, чтобы включать функции по возрасту. До 13 лет проверка с помощью ИИ выключена. Изменить можно в Настройках.</p>
+    <p>Возраст нужен для настройки функций: до 13 лет проверка ИИ отключена. Изменить можно в Настройках.</p>
     <${AgeChips} v=${a} set=${setA} pre="ask-age-"/>
     <div className="rep-act"><button className="btn" id="age-ok" disabled=${!a} onClick=${()=>onPick(a)}>Готово</button></div>
   </div></div>`; }
@@ -8357,7 +8674,7 @@ function App(){
   const [lvlUp,setLvlUp]=useState(null); const [tourOn,setTourOn]=useState(false);
   const seenTabs=useRef({learn:1});
   const update=fn=>setSt(s=>({...s,...fn(s)}));
-  useAccSync(st,setSt); const acc=useAcc();
+  useAccSync(st,setSt); const acc=useAcc(); const unreadDm=useUnreadDms(acc.be,acc.user);
   useEffect(()=>{ const f=()=>{ setSession(null); setTab('class'); window.scrollTo({top:0}); }; window.addEventListener('wordy-open-auth',f); return ()=>window.removeEventListener('wordy-open-auth',f); },[]);
   useEffect(()=>{ const f=()=>{ setSession(null); setTab('class'); }; window.addEventListener('wordy-open-asg',f); return ()=>window.removeEventListener('wordy-open-asg',f); },[]);
   useEffect(()=>{ try{ if(/^#(class|teacher|student)$/.test(location.hash)&&acc.be&&st.level){ setTab('class'); history.replaceState(null,'',location.pathname); } }catch(e){} },[!!acc.be,!!st.level]); const TABS=acc.be?['learn','games','class','shop','progress','settings']:['learn','games','shop','progress','settings'];
@@ -8420,7 +8737,9 @@ function App(){
     setLvlUp(null); setTab('learn'); setGram(null); window.scrollTo({top:0});
     if(u.to) setTimeout(()=>{ W('react','happy'); W('say','Уровень '+u.to+' открыт. Начнём с новых слов!',0,true); },600); };
   const startDaily=()=>{ const d=st.daily; if(!d||d.done||!d.ids.length) return; SFX('pop'); setSession({mode:'daily',ids:d.ids,key:Date.now()}); window.scrollTo({top:0}); W('react','happy'); W('say','Слова дня! Сначала карточки.'); };
-  const openText=id=>{ SFX('pop'); setReading(id); window.scrollTo({top:0}); W('react','happy'); const t=TEXTS.find(x=>x.id===id)||{}; W('say',t.poem?'Стихи! Попробуй прочитать вслух.':t.cat==='lit'?'Классика! Устраивайся поудобнее.':t.cat==='sci'?'Наука — моё любимое!':t.cat==='facts'?'Сейчас удивимся!':'Читаем! Не знаешь слово — нажми на него.'); };
+  const openText=id=>{ const t0=TEXTS.find(x=>x.id===id); if(t0&&t0.lazy){ SFX('tap'); W('say','Открываю текст…',0,true);
+      loadLib().then(ok=>{ if(ok&&!t0.lazy) openText(id); else W('say','Не получилось открыть текст. Проверь интернет.',0,true); }); return; }
+    SFX('pop'); setReading(id); window.scrollTo({top:0}); W('react','happy'); const t=TEXTS.find(x=>x.id===id)||{}; W('say',t.poem?'Стихи! Попробуй прочитать вслух.':t.cat==='lit'?'Классика! Устраивайся поудобнее.':t.cat==='sci'?'Наука — моё любимое!':t.cat==='facts'?'Сейчас удивимся!':'Читаем! Не знаешь слово — нажми на него.'); };
   const openMock=o=>{ SFX('pop'); setMk({...o,key:Date.now()}); window.scrollTo({top:0}); W('react','happy'); W('say',o.kind==='p2'?'Выбирай карточку — потренируем монолог!':o.kind==='drill'?'Короткая тренировка — поехали!':o.kind==='pron'?'Читай фразу вслух — я слушаю!':o.kind==='sat'?'Пробный SAT! Сосредоточься, я рядом.':o.kind==='story'?'Сочиним историю из твоих слов!':o.kind==='call'?'Позвонишь мне? Я жду!':o.kind==='talk'?'Пиши — я отвечу голосом!':'Пробный IELTS! Удачи!',0,true); };
   useEffect(()=>{ const f=e=>{ const h=e.detail, ws=(h.words||[]).map(w=>({id:myId(w.en),en:w.en,ru:w.ru||'—',def:w.def||'',ipa:w.ipa||'',ex:'',src:'Учитель',track:'my',added:dayKey()}));
     if(ws.length<1) return; setSt(s=>{ const m={...(s.myWords||{})}; ws.forEach(w=>{ if(!m[w.id]) m[w.id]=w; }); return {...s,myWords:m}; });
@@ -8466,7 +8785,7 @@ function App(){
      ${toasts.length&&!lvlUp?html`<${AchToast} key=${toasts[0].id} a=${toasts[0]} onDone=${()=>setToasts(q=>q.slice(1))}/>`:null}
      <${TutorFab} st=${st} update=${update}/>
      <nav className="nav" aria-label="Разделы"><div className="nav-brand" aria-hidden="true"><${Face}/>wordy</div><div className="nav-inner" data-perch="home" style=${{'--x':Math.max(0,TABS.indexOf(tab)),'--n':TABS.length}}><span className="nav-ind" aria-hidden="true"></span>
-       ${NavBtn('learn','Учить',I.learn())}${NavBtn('games','Игры',gamesIcon())}${acc.be?NavBtn('class','Класс',accIcon(),acc.ready&&!acc.user?{'data-dot':'1','aria-label':'Класс: войди или зарегистрируйся'}:{}):null}${NavBtn('shop','Домик',I.home())}${NavBtn('progress','Прогресс',I.progress())}${NavBtn('settings','Настройки',I.settings(),{'data-home-anchor':''})}
+       ${NavBtn('learn','Учить',I.learn())}${NavBtn('games','Игры',gamesIcon())}${acc.be?NavBtn('class','Класс',accIcon(),acc.ready&&!acc.user?{'data-dot':'1','aria-label':'Класс: войди или зарегистрируйся'}:unreadDm?{'data-dot':'1','aria-label':'Класс: новые сообщения'}:{}):null}${NavBtn('shop','Домик',I.home())}${NavBtn('progress','Прогресс',I.progress())}${NavBtn('settings','Настройки',I.settings(),{'data-home-anchor':''})}
      </div>${(()=>{ const g=st.goal||10, c=Math.min(st.today===dayKey()?st.todayCount:0,g); return html`<div className="nav-ledge" data-perch="home"><span className="nl-h">Сегодня</span><b>${c} / ${g} ${plural(g,'слово','слова','слов')}</b><span className="nl-bar"><i style=${{width:(c/g*100)+'%'}}></i></span><span className="nl-s">${I.flame()} ${st.streak} ${plural(st.streak,'день','дня','дней')} подряд</span></div>`; })()}</nav></div>`;
 }
 class Boundary extends React.Component{ constructor(p){ super(p); this.state={e:null}; }

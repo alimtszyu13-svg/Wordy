@@ -12,6 +12,69 @@ service cloud.firestore {
     function teaches(g) { return signedIn() && group(g).teacher == uid(); }
     function memberOf(g) { return signedIn() && exists(/databases/$(database)/documents/groups/$(g)/members/$(uid())); }
     function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // Участник группы: её учитель или вступивший ученик.
+    function inGroup(g, u) { return group(g).teacher == u || exists(/databases/$(database)/documents/groups/$(g)/members/$(u)); }
+    // Тест принимается до срока сдачи и, если есть таймер, не позже начала попытки + лимит + 30 секунд.
+    function inTime(g, t, s) {
+      let test = get(/databases/$(database)/documents/groups/$(g)/tests/$(t)).data;
+      let st = /databases/$(database)/documents/groups/$(g)/tests/$(t)/starts/$(s);
+      return (test.get('dueAt', null) == null || request.time <= test.dueAt)
+        && (test.get('limit', 0) == 0
+            || (exists(st) && request.time <= get(st).data.at + duration.value(test.limit * 60 + 30, 's')));
+    }
+    // Тест: сколько ответов ученика совпало с ключом (вопросов не больше 50).
+    function testScore(a, k) {
+      return (a.get('0', -1) == k.get('0', -2) ? 1 : 0) +
+        (a.get('1', -1) == k.get('1', -2) ? 1 : 0) +
+        (a.get('2', -1) == k.get('2', -2) ? 1 : 0) +
+        (a.get('3', -1) == k.get('3', -2) ? 1 : 0) +
+        (a.get('4', -1) == k.get('4', -2) ? 1 : 0) +
+        (a.get('5', -1) == k.get('5', -2) ? 1 : 0) +
+        (a.get('6', -1) == k.get('6', -2) ? 1 : 0) +
+        (a.get('7', -1) == k.get('7', -2) ? 1 : 0) +
+        (a.get('8', -1) == k.get('8', -2) ? 1 : 0) +
+        (a.get('9', -1) == k.get('9', -2) ? 1 : 0) +
+        (a.get('10', -1) == k.get('10', -2) ? 1 : 0) +
+        (a.get('11', -1) == k.get('11', -2) ? 1 : 0) +
+        (a.get('12', -1) == k.get('12', -2) ? 1 : 0) +
+        (a.get('13', -1) == k.get('13', -2) ? 1 : 0) +
+        (a.get('14', -1) == k.get('14', -2) ? 1 : 0) +
+        (a.get('15', -1) == k.get('15', -2) ? 1 : 0) +
+        (a.get('16', -1) == k.get('16', -2) ? 1 : 0) +
+        (a.get('17', -1) == k.get('17', -2) ? 1 : 0) +
+        (a.get('18', -1) == k.get('18', -2) ? 1 : 0) +
+        (a.get('19', -1) == k.get('19', -2) ? 1 : 0) +
+        (a.get('20', -1) == k.get('20', -2) ? 1 : 0) +
+        (a.get('21', -1) == k.get('21', -2) ? 1 : 0) +
+        (a.get('22', -1) == k.get('22', -2) ? 1 : 0) +
+        (a.get('23', -1) == k.get('23', -2) ? 1 : 0) +
+        (a.get('24', -1) == k.get('24', -2) ? 1 : 0) +
+        (a.get('25', -1) == k.get('25', -2) ? 1 : 0) +
+        (a.get('26', -1) == k.get('26', -2) ? 1 : 0) +
+        (a.get('27', -1) == k.get('27', -2) ? 1 : 0) +
+        (a.get('28', -1) == k.get('28', -2) ? 1 : 0) +
+        (a.get('29', -1) == k.get('29', -2) ? 1 : 0) +
+        (a.get('30', -1) == k.get('30', -2) ? 1 : 0) +
+        (a.get('31', -1) == k.get('31', -2) ? 1 : 0) +
+        (a.get('32', -1) == k.get('32', -2) ? 1 : 0) +
+        (a.get('33', -1) == k.get('33', -2) ? 1 : 0) +
+        (a.get('34', -1) == k.get('34', -2) ? 1 : 0) +
+        (a.get('35', -1) == k.get('35', -2) ? 1 : 0) +
+        (a.get('36', -1) == k.get('36', -2) ? 1 : 0) +
+        (a.get('37', -1) == k.get('37', -2) ? 1 : 0) +
+        (a.get('38', -1) == k.get('38', -2) ? 1 : 0) +
+        (a.get('39', -1) == k.get('39', -2) ? 1 : 0) +
+        (a.get('40', -1) == k.get('40', -2) ? 1 : 0) +
+        (a.get('41', -1) == k.get('41', -2) ? 1 : 0) +
+        (a.get('42', -1) == k.get('42', -2) ? 1 : 0) +
+        (a.get('43', -1) == k.get('43', -2) ? 1 : 0) +
+        (a.get('44', -1) == k.get('44', -2) ? 1 : 0) +
+        (a.get('45', -1) == k.get('45', -2) ? 1 : 0) +
+        (a.get('46', -1) == k.get('46', -2) ? 1 : 0) +
+        (a.get('47', -1) == k.get('47', -2) ? 1 : 0) +
+        (a.get('48', -1) == k.get('48', -2) ? 1 : 0) +
+        (a.get('49', -1) == k.get('49', -2) ? 1 : 0);
+    }
 
     // Профиль: роль выбирается один раз при регистрации и больше не меняется.
     match /users/{u} {
@@ -133,6 +196,41 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == uid();
     }
 
+    // Личные сообщения: только между людьми одной группы. Переписку видят только двое её участников.
+    // Если учитель выключил личку (dmOff), ученики могут писать только ему.
+    match /dms/{d} {
+      allow read: if signedIn() && uid() in resource.data.users;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['users', 'gid', 'names', 'last', 'lastBy', 'at', 'seen'])
+        && request.resource.data.users is list && request.resource.data.users.size() == 2
+        && uid() in request.resource.data.users
+        && request.resource.data.users[0] < request.resource.data.users[1]
+        && d == request.resource.data.users[0] + '_' + request.resource.data.users[1]
+        && inGroup(request.resource.data.gid, request.resource.data.users[0])
+        && inGroup(request.resource.data.gid, request.resource.data.users[1])
+        && (group(request.resource.data.gid).get('dmOff', false) != true
+            || group(request.resource.data.gid).teacher in request.resource.data.users)
+        && request.resource.data.names is map && request.resource.data.names.size() <= 2
+        && request.resource.data.last == '' && request.resource.data.seen is map && request.resource.data.seen.size() == 0;
+      allow update: if signedIn() && uid() in resource.data.users
+        && onlyKeys(['last', 'lastBy', 'at', 'names', 'seen'])
+        && request.resource.data.last is string && request.resource.data.last.size() <= 120
+        && (request.resource.data.lastBy == resource.data.lastBy || request.resource.data.lastBy == uid())
+        && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([uid()])
+        && request.resource.data.seen.diff(resource.data.seen).affectedKeys().hasOnly([uid()]);
+      allow delete: if false;
+      match /msgs/{m} {
+        allow read: if signedIn() && uid() in get(/databases/$(database)/documents/dms/$(d)).data.users;
+        allow create: if signedIn() && uid() in get(/databases/$(database)/documents/dms/$(d)).data.users
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'at'])
+          && request.resource.data.uid == uid()
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.at == request.time;
+        allow update: if false;
+        allow delete: if signedIn() && resource.data.uid == uid();
+      }
+    }
+
     match /groups/{g} {
       allow read: if teaches(g) || memberOf(g) || (signedIn() && resource.data.teacher == uid());
       allow create: if isTeacher() && request.resource.data.teacher == uid();
@@ -141,7 +239,8 @@ service cloud.firestore {
 
       // Ученик вступает только с действующим кодом этой группы.
       match /members/{m} {
-        allow read: if teaches(g) || (signedIn() && uid() == m);
+        // Список участников видят учитель и одноклассники (для чата, личных сообщений и таблицы теста).
+        allow read: if teaches(g) || memberOf(g);
         // ...или по личному приглашению учителя на свой email.
         allow create: if isStudent() && uid() == m && (
           (request.resource.data.code == 'invite'
@@ -166,6 +265,76 @@ service cloud.firestore {
           allow update: if memberOf(g) && uid() == p && onlyKeys(['ans', 'name']);
           allow delete: if teaches(g);
         }
+      }
+
+      // Тесты: вопросы видит вся группа, ключ — только учитель (и все, когда он откроет ответы).
+      // Балл ученика проверяет сервер по ключу: подделать его нельзя, сдать можно один раз.
+      match /tests/{t} {
+        allow read: if teaches(g) || memberOf(g);
+        allow create: if teaches(g)
+          && request.resource.data.keys().hasOnly(['title', 'n', 'qs', 'open', 'reveal', 'createdAt', 'due', 'dueAt', 'limit'])
+          && (request.resource.data.get('limit', 0) in [0, 10, 15, 20, 30, 45])
+          && (request.resource.data.get('dueAt', null) == null || request.resource.data.dueAt is timestamp)
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 50
+          && request.resource.data.qs is list && request.resource.data.qs.size() == request.resource.data.n
+          && request.resource.data.open == true && request.resource.data.reveal == false;
+        allow update: if teaches(g) && onlyKeys(['open', 'reveal'])
+          && request.resource.data.open is bool && request.resource.data.reveal is bool;
+        allow delete: if teaches(g);
+        match /key/{k} {
+          allow read: if teaches(g) || (memberOf(g) && get(/databases/$(database)/documents/groups/$(g)/tests/$(t)).data.reveal == true);
+          allow write: if teaches(g);
+        }
+        // Начало попытки с таймером: время ставит сервер, поменять его нельзя.
+        match /starts/{s} {
+          allow read: if teaches(g) || (signedIn() && uid() == s);
+          allow create: if memberOf(g) && uid() == s
+            && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
+            && get(/databases/$(database)/documents/groups/$(g)/tests/$(t)).data.open == true;
+          allow update: if false;
+          allow delete: if teaches(g);
+        }
+        // Ответы ученика: видят он сам и учитель.
+        match /results/{s} {
+          allow read: if teaches(g) || (signedIn() && uid() == s);
+          allow create: if memberOf(g) && uid() == s
+            && get(/databases/$(database)/documents/groups/$(g)/tests/$(t)).data.open == true
+            && request.resource.data.keys().hasOnly(['ans', 'correct', 'n', 'name', 'at'])
+            && request.resource.data.ans is map && request.resource.data.ans.size() <= 50
+            && request.resource.data.n == get(/databases/$(database)/documents/groups/$(g)/tests/$(t)).data.n
+            && request.resource.data.correct == testScore(request.resource.data.ans, get(/databases/$(database)/documents/groups/$(g)/tests/$(t)/key/k).data.k)
+            && request.resource.data.name is string && request.resource.data.name.size() <= 60
+            && request.resource.data.at == request.time
+            && inTime(g, t, s);
+          allow update: if false;
+          allow delete: if teaches(g);
+        }
+        // Балл без ответов: виден всей группе. Совпадает с проверенной записью в results.
+        match /scores/{s} {
+          allow read: if teaches(g) || memberOf(g);
+          allow create: if memberOf(g) && uid() == s
+            && request.resource.data.keys().hasOnly(['correct', 'n', 'name', 'at'])
+            && request.resource.data.correct == getAfter(/databases/$(database)/documents/groups/$(g)/tests/$(t)/results/$(s)).data.correct
+            && request.resource.data.n == getAfter(/databases/$(database)/documents/groups/$(g)/tests/$(t)/results/$(s)).data.n
+            && request.resource.data.name == getAfter(/databases/$(database)/documents/groups/$(g)/tests/$(t)/results/$(s)).data.name
+            && request.resource.data.at == request.time;
+          allow update: if false;
+          allow delete: if teaches(g);
+        }
+      }
+
+      // Чат группы: пишут учитель и ученики, удалить можно своё сообщение (учитель — любое).
+      match /chat/{c} {
+        allow read: if teaches(g) || memberOf(g);
+        allow create: if (teaches(g) || memberOf(g))
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && request.resource.data.uid == uid()
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.at == request.time;
+        allow update: if false;
+        allow delete: if teaches(g) || (signedIn() && resource.data.uid == uid());
       }
 
       match /assignments/{a} {

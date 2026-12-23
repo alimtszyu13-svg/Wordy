@@ -49,11 +49,11 @@ window.WORDY_FIREBASE={
    models = tried in order: when one is overloaded or slow, the next one answers.
    fast = the quick model for short tasks (translation, «Спроси Ворди», transcription); scoring starts with the stronger one. */
 /* separate Firebase project for live calls (no App Check: browsers cannot send it over WebSocket). Empty config = live calls off. */
-window.WORDY_LIVE={model:'gemini-3.1-flash-live-preview',alt:['gemini-2.5-flash-native-audio-preview-12-2025'],voice:'Puck',config:{apiKey:'AIzaSyDFOt22p8tlFd3lgl3YAMeq1SlmuTjU6Oo',authDomain:'wordy-live.firebaseapp.com',projectId:'wordy-live',storageBucket:'wordy-live.firebasestorage.app',messagingSenderId:'610116315031',appId:'1:610116315031:web:b7c7a9bd0db71167eb06d2'}};
+window.WORDY_LIVE={model:'gemini-3.1-flash-live-preview',alt:['gemini-2.5-flash-native-audio-preview-12-2025','gemini-3.8-live'],voice:'Puck',config:{apiKey:'AIzaSyDFOt22p8tlFd3lgl3YAMeq1SlmuTjU6Oo',authDomain:'wordy-live.firebaseapp.com',projectId:'wordy-live',storageBucket:'wordy-live.firebasestorage.app',messagingSenderId:'610116315031',appId:'1:610116315031:web:b7c7a9bd0db71167eb06d2'}};
 window.WORDY_AI={sdk:'13.1.0',models:['gemini-3.5-flash-lite','gemini-3.6-flash','gemini-3.8-flash'],fast:'gemini-3.5-flash-lite',tts:['gemini-3.8-flash-tts','gemini-2.5-flash-preview-tts'],recaptcha:'6LfsWBkuAAAAACfCXJHgtgvkBGhAA2d620gDEZFc',recaptchaEnterprise:true};
 if('serviceWorker' in navigator && location.protocol==='https:') window.addEventListener('load',function(){ navigator.serviceWorker.register('/sw.js').catch(function(){}); });
 </script>
-<link rel="preload" href="/js/wordy-data.js?v=704ca8d3f0" as="script"><link rel="preload" href="/js/wordy-core.js?v=6792c57059" as="script">
+<link rel="preload" href="/js/wordy-data.js?v=5fe82d6f7b" as="script"><link rel="preload" href="/js/wordy-core.js?v=cb37fefad2" as="script">
 </head><body>
 <title>Wordy</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -280,6 +280,8 @@ main>div:not([hidden]){animation:tabIn .32s cubic-bezier(.2,.8,.3,1)}@keyframes 
 .sheet.tutor{position:relative;overflow:visible;height:min(62vh,520px);max-height:none;grid-template-rows:auto auto 1fr auto auto;margin-top:120px}
 .tutor-perch{position:absolute;left:0;right:0;top:0;height:6px;pointer-events:none}
 .tutor-top{display:flex;align-items:center;gap:8px}.tutor-top b{font-family:var(--f-display);font-size:18px;white-space:nowrap}.tutor-top .muted{flex:1;font-size:13px}
+/* the sheet must never be wider than the phone: grid items keep their content width unless min-width is 0 */
+.sheet{min-width:0}.tutor-top b{min-width:0;overflow:hidden;text-overflow:ellipsis}.tutor-top .muted{min-width:0}.tutor-top .icon-btn{flex:none}.tutor-row textarea{min-width:0}@media (max-width:380px){.tutor-top{gap:6px}.tutor-top b{font-size:16px}}
 .sheet.tutor .talk-log{max-height:none;min-height:0;overflow-y:auto}
 .tutor-row{grid-template-columns:1fr auto auto!important}.talk-goal[hidden]{display:none}.vl-btn{margin-bottom:8px}.with-board .call-seat{height:min(17vh,150px)!important;margin-bottom:26px!important}.with-board{gap:6px!important}.lboard .lb-task+.lb-title{margin-top:2px}
 .lboard{width:100%;max-width:560px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:14px;display:grid;gap:10px;box-shadow:0 14px 30px -22px rgba(120,60,10,.6);position:relative;overflow:hidden}
@@ -358,7 +360,9 @@ html.in-call .call-ctrl{position:sticky;bottom:0;z-index:5;background:var(--bg);
 .ph-thinking .wface{animation:wfbob 1.2s ease-in-out infinite}
 .ph-listening .wface,.ph-recording .wface{filter:drop-shadow(0 0 0 rgba(255,122,18,.0));animation:wflisten 1.6s ease-in-out infinite}
 @keyframes wflisten{0%,100%{filter:drop-shadow(0 0 0 rgba(255,122,18,0))}50%{filter:drop-shadow(0 0 16px rgba(255,122,18,.55))}}
-.call-sub{margin:0;max-width:560px;font-size:18px;line-height:1.45;font-weight:600}
+.call-sub{margin:0;max-width:560px;font-size:18px;line-height:1.45;font-weight:600}.call-sub.wait{color:var(--muted);font-size:15px}
+.call-dots{display:inline-flex;gap:6px;align-items:center;height:1.45em}.call-dots i{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:cdot 1s ease-in-out infinite}.call-dots i:nth-child(2){animation-delay:.15s}.call-dots i:nth-child(3){animation-delay:.3s}
+@keyframes cdot{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-4px)}}@media (prefers-reduced-motion:reduce){.call-dots i{animation:none;opacity:.7}}
 .call-status{margin:0;font-size:13px;color:var(--muted);min-height:18px}
 .call-live{margin:0;font-size:15px;color:var(--muted);font-style:italic;min-height:22px;max-width:560px}
 .call-ctrl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin:12px 0}
@@ -502,13 +506,14 @@ html.in-call .call-ctrl{position:sticky;bottom:0;z-index:5;background:var(--bg);
 .btn:hover:not(:disabled){transform:translateY(-1px)}
 .unit{transition:transform .2s,box-shadow .2s,border-color .2s}
 .unit:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
-.bar i{background:linear-gradient(90deg,var(--accent) 0%,#FFB04A 50%,var(--accent) 100%);background-size:200% 100%;animation:shim 2.6s linear infinite}
-@keyframes shim{to{background-position:-200% 0}}
+/* shimmer moves a highlight with transform only (GPU), instead of repainting the gradient every frame */
+.bar i{position:relative;overflow:hidden}.bar i::after{content:"";position:absolute;top:0;bottom:0;left:0;width:100%;background:linear-gradient(90deg,transparent 0%,rgba(255,196,110,.7) 50%,transparent 100%);transform:translateX(-100%);animation:shim 2.6s linear infinite;will-change:transform}
+@keyframes shim{to{transform:translateX(100%)}}@media (prefers-reduced-motion:reduce){.bar i::after{animation:none;display:none}}
 .hero{position:relative;overflow:hidden}
 .hero>*{position:relative}
 .hero::before{content:"";position:absolute;width:200px;height:200px;border-radius:50%;right:-60px;top:-90px;background:rgba(255,255,255,.2)}
 .hero::after{content:"";position:absolute;width:110px;height:110px;border-radius:50%;left:46%;bottom:-70px;background:rgba(255,255,255,.14)}
-.flame{animation:flick 1.8s ease-in-out infinite;transform-origin:50% 85%}
+.flame{animation:flick 1.8s ease-in-out infinite;transform-origin:50% 85%;display:inline-block;will-change:transform}@media (prefers-reduced-motion:reduce){.flame{animation:none}}
 @keyframes flick{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.08,1.14) rotate(3deg)}}
 .face.front{background:radial-gradient(120% 70% at 50% 0%,var(--accent-soft),var(--surface) 62%)}
 .opt.good{animation:goodpop .45s cubic-bezier(.3,1.6,.5,1);box-shadow:0 0 0 4px color-mix(in srgb,var(--good) 22%,transparent)}
@@ -933,8 +938,8 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 @media (max-width:520px){ .rpara{font-size:16.5px} .reader{padding:16px 16px 6px;margin-top:60px} .listen-card{grid-template-columns:auto minmax(0,1fr)} .listen-card .btn{grid-column:1/-1} }
 
 /* Wordy overlay */
-#wordy-layer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
-#w-root{position:absolute;left:0;top:0;width:160px;height:190px;will-change:transform}
+#wordy-layer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;contain:strict}
+#w-root{position:absolute;left:0;top:0;width:160px;height:190px;will-change:transform;contain:layout style}
 .w-fly{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;line-height:0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
 .w-heart{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;line-height:0}
 #w-dust i{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:50%;background:var(--muted);opacity:0;will-change:transform}
@@ -1723,7 +1728,7 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 @keyframes cxfl{40%{transform:scale(1.18)}}
 .cx-word{min-height:34px;display:flex;align-items:center;justify-content:center;margin:2px auto;font-family:var(--f-display);font-weight:800;font-size:24px;letter-spacing:.06em;color:var(--ink)}
 .cx-word.bad{color:var(--bad);font-size:16px;letter-spacing:0} .cx-word.bonus{color:var(--good);font-size:16px;letter-spacing:0} .cx-word.old{color:var(--muted);font-size:16px;letter-spacing:0}
-.cx-play{display:flex;align-items:center;justify-content:center;gap:10px}
+.cx-play{display:flex;align-items:center;justify-content:center;gap:10px}.cx-play.narrow{flex-wrap:wrap;gap:0 14px}.cx-play.narrow .cx-wheel{order:-2;flex:none}.cx-play.narrow::after{content:"";order:-1;flex-basis:100%;height:0}.cx-play.narrow .cx-tool{margin-top:12px;width:auto;padding:0 16px;grid-auto-flow:column;gap:6px;height:44px}
 .cx-wheel{position:relative;flex:none;border-radius:50%;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);touch-action:none;user-select:none;-webkit-user-select:none}
 .cx-wheel svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .cx-line{fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
@@ -2022,6 +2027,7 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 .esc-hints p{margin:0;display:flex;gap:8px;align-items:flex-start;padding:9px 12px;border-radius:12px;background:var(--accent-soft);font-size:14px}
 .esc-hints p b{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-size:12px}
 .esc-tip{margin:10px 2px 0;color:var(--muted);font-size:14px}
+body:has(.onb-wrap,.sheet-wrap,.lc-wrap,.lvlup,.esc-sheet-wrap) #w-hit{pointer-events:none}
 .esc-sheet-wrap{position:fixed;inset:0;z-index:85;display:flex;align-items:flex-end;justify-content:center;background:rgba(20,12,6,.45);padding:12px}
 .esc-sheet{width:100%;max-width:560px;max-height:82vh;overflow:auto;padding:16px;border-radius:22px;background:var(--surface);box-shadow:0 20px 50px -20px rgba(0,0,0,.6);margin-bottom:env(safe-area-inset-bottom,0px)}
 .esc-sh-h{display:flex;align-items:center;gap:10px;margin-bottom:8px} .esc-sh-h b{flex:1;font-family:var(--f-display);font-size:18px}
@@ -2062,7 +2068,7 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 @keyframes eschl{0%,100%{filter:drop-shadow(0 0 2px #FFE27A) drop-shadow(0 0 6px #FFC53D)}50%{filter:drop-shadow(0 0 6px #FFE27A) drop-shadow(0 0 16px #FFB300) brightness(1.25)}}
 .esc-hbtn{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:12px;border:1.5px solid #E2A50C;background:color-mix(in srgb,#FFD54A 18%,var(--surface))}
 .esc-hbtn b{font-size:13px} .esc-hbtn small{font-size:11px}
-@media (max-width:420px){ .esc-hbtn b{display:none} }
+@media (max-width:420px){ .esc-hbtn b{display:none} .esc-hbtn.ans b{display:inline} }
 .esc-tipbar{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,#FFD54A 22%,var(--surface));border:1px solid color-mix(in srgb,#E2A50C 50%,transparent);font-size:14px;font-weight:600}
 .esc-tipbar span:nth-child(2){flex:1} .esc-tipx{border:none;background:none;font-size:20px;line-height:1;color:var(--muted);padding:0 4px}
 @media (prefers-reduced-motion:reduce){ .esc-g.hl{animation:none;filter:drop-shadow(0 0 6px #FFC53D)} }
@@ -2413,7 +2419,7 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 .gm-qz>div{flex:1;min-width:0;display:grid}
 
 /* editor */
-.gm-edit{display:grid;gap:14px}
+.gm-edit{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);min-width:0}.gm-src{grid-template-columns:minmax(0,1fr)}.gm-src .acc-row{min-width:0}
 .gm-src{display:grid;gap:10px;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:14px 16px}
 .gm-src select{flex:1;min-width:0;padding:10px 12px;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 .gm-qlist{list-style:none;margin:0;padding:0;display:grid;gap:12px}
@@ -2471,7 +2477,7 @@ button,a,input,.opt,.chip{touch-action:manipulation;-webkit-tap-highlight-color:
 .gm-names{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:640px}
 .gm-names li{background:var(--surface);box-shadow:var(--shadow);padding:8px 14px;border-radius:999px;font-weight:600;animation:gm-in .3s ease both}
 @keyframes gm-in{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
-.gm-lobby .btn{max-width:420px}
+.gm-lobby .btn{max-width:420px}.gm-lobby .btn{white-space:normal;max-width:min(420px,100%)}.gm-top{flex-wrap:wrap}.gm-top>*{min-width:0}.gm-wait,.gm-names li,.gm-end b,.gm-pod b{overflow-wrap:anywhere}.acc-codecard{min-width:0;max-width:100%}.acc-codecard .actions{flex-wrap:wrap}.acc-wrap{grid-template-columns:minmax(0,1fr)}.acc-wrap>*{min-width:0}.ch-wrap{grid-template-columns:minmax(0,1fr)}.gm-qz{flex-wrap:wrap}.gm-qz>div{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
 .gm-board{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .gm-board li{display:flex;align-items:center;gap:12px;background:var(--surface);box-shadow:var(--shadow);border-radius:12px;padding:10px 14px}
 .gm-board li.me{outline:2px solid var(--accent)}
@@ -2749,6 +2755,59 @@ main>[hidden]{display:none!important}
 @media (min-width:1500px){ .tab-games:not(.playing) .games{grid-template-columns:repeat(4,minmax(0,1fr))} }
 .bk-en-note{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg-2);color:var(--muted);font-size:14px;line-height:1.45}
 .onb-lang{display:flex;justify-content:center;margin:26px 0 6px}.onb-lang .chip,.lang-chips .chip{padding:7px 14px;font-size:14px}
+
+/* group tests, chat, private messages */
+.acc-tabs{overflow-x:auto;scrollbar-width:none;contain:inline-size}.acc-wrap{min-width:0}.acc-tabs::-webkit-scrollbar{display:none}
+.acc-tabs button{flex:1 0 auto;white-space:nowrap;position:relative}
+.ts-actions{flex-wrap:wrap}
+.ts-row small{display:block}
+.ts-score{flex:none;min-width:44px;height:36px;padding:0 8px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:17px;background:var(--bg-2);color:var(--ink)}
+.ts-score.good{background:#DFF5E8;color:#137A43}.ts-score.mid{background:#FFF1D6;color:#9A5B00}.ts-score.low{background:#FDE3E1;color:#B3261E}
+:root[data-theme="dark"] .ts-score.good{background:#16422B;color:#7EE2A8}:root[data-theme="dark"] .ts-score.mid{background:#4A3410;color:#FFC56B}:root[data-theme="dark"] .ts-score.low{background:#4D1C18;color:#FF9B92}
+.ts-board{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+.ts-board li{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(60px,30%) 44px;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.ts-board li.me{outline:2px solid var(--accent,#FF7A12)}
+.ts-place{font-weight:800;color:var(--muted);text-align:center}.ts-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-bar{height:8px;border-radius:99px;background:var(--bg-2);overflow:hidden}.ts-bar i{display:block;height:100%;border-radius:99px;background:var(--accent,#FF7A12)}
+.ts-ctl{gap:10px}.ts-sw{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer}.ts-sw input{width:20px;height:20px;accent-color:var(--accent,#FF7A12)}
+.ts-left{margin:-4px 0 14px}
+.ts-opts-card{gap:10px}.ts-opts-card label{display:grid;gap:6px;font-weight:600}.ts-opts-card .chips{margin-top:6px}
+.ts-intro{gap:10px;justify-items:start}.ts-intro p{margin:0}
+.ts-clock{font-weight:800;font-variant-numeric:tabular-nums;font-size:18px;padding:4px 10px;border-radius:10px;background:var(--bg-2)}
+.ts-clock.low{background:#FDE3E1;color:#B3261E}
+@media (max-width:519px){.ts-submit{margin-right:78px}.ts-submit>.muted{display:none}} /* Wordy stands in the bottom-right corner: the bar keeps out of his way */
+.ts-cond{display:block;margin-top:2px}
+.ts-qstat,.ts-review,.ts-qs{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.ts-qstat li{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.ts-qstat li>div{display:grid;gap:2px;min-width:0}
+.ts-q{padding:14px;border-radius:16px;background:var(--surface);box-shadow:var(--shadow);display:grid;gap:10px;counter-increment:tsq}
+.ts-qs{counter-reset:tsq}.ts-q>b::before{content:counter(tsq) ". ";color:var(--muted)}
+.ts-opts{display:grid;gap:8px}
+.ts-opt{text-align:left;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600}
+.ts-opt[aria-checked="true"]{border-color:var(--accent,#FF7A12);background:color-mix(in srgb,var(--accent,#FF7A12) 12%,var(--surface))}
+.ts-submit{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:16px;background:var(--surface);box-shadow:var(--shadow);z-index:5}
+.ts-big{display:grid;justify-items:center;gap:2px;padding:20px;margin:6px 0 14px;border-radius:22px;background:var(--surface);box-shadow:var(--shadow)}
+.ts-big b{font-size:64px;line-height:1;font-weight:800}.ts-big span{font-weight:700;color:var(--muted)}
+.ts-big.good b{color:#137A43}.ts-big.mid b{color:#C27400}.ts-big.low b{color:#B3261E}
+.ts-review li{display:grid;gap:4px;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow);border-left:4px solid #1F9D55}
+.ts-review li.bad{border-left-color:#D93025}.ts-right{color:#137A43;font-weight:700}
+.ch-wrap{display:grid;gap:8px;margin-bottom:96px} /* room for Wordy on the nav, so he never sits on the send button */
+.ch-box{height:clamp(200px,calc(100vh - 560px),520px);height:clamp(200px,calc(100dvh - 560px),520px);overflow-y:auto;overscroll-behavior:contain;padding:12px;border-radius:18px;background:var(--bg-2);display:flex;flex-direction:column;gap:4px}
+.ch-box>.empty,.ch-box>.muted{margin:auto;text-align:center}
+.ch-day{align-self:center;margin:8px 0 4px;padding:2px 10px;border-radius:99px;background:var(--surface);color:var(--muted);font-size:12px;font-weight:700}
+.ch-msg{align-self:flex-start;max-width:82%;padding:8px 12px 6px;border-radius:16px 16px 16px 6px;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.06);margin-top:6px}
+.ch-msg.cont{margin-top:0}.ch-msg.me{align-self:flex-end;border-radius:16px 16px 6px 16px;background:color-mix(in srgb,var(--accent,#FF7A12) 18%,var(--surface))}
+.ch-msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ch-who{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.ch-tag{padding:1px 7px;border-radius:99px;background:#23405F;color:#fff;font-size:11px;font-weight:800}
+.ch-meta{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:2px}
+.ch-del{border:0;background:none;color:var(--muted);font-size:16px;line-height:1;padding:0 2px;cursor:pointer}
+.ch-input{display:flex;gap:8px;align-items:flex-end}
+.ch-input textarea{flex:1;min-width:0;resize:none;min-height:46px;max-height:140px;padding:12px 14px;border-radius:16px;font:inherit}
+.ch-send{flex:none;width:52px;height:46px;padding:0;display:grid;place-items:center}
+.dm-dot{flex:none;display:inline-block;width:10px;height:10px;border-radius:50%;background:#E5484D;margin-left:6px;vertical-align:middle}
+.acc-item.unread b{color:var(--ink)}.acc-item.unread small{color:var(--ink);font-weight:700}
+.ppl-row{box-shadow:none;background:var(--surface)}.ppl-row{flex-wrap:wrap}.ppl-row>div{flex:1 1 120px;min-width:0}.ppl-row b{overflow-wrap:anywhere}
 </style>
 
 <div id="bg-deco" aria-hidden="true"></div>
@@ -3236,7 +3295,7 @@ window.Wordy = (function(){
   // ---------- helpers ----------
   function emote(name,dur,next){ S.emotion=name; S.emoUntil=S.t+dur; S.emoNext=next||null; }
   function arm(pose,dur){ S.armPose=pose; S.armPoseUntil=S.t+dur; }
-  function hop(apex){ if(S.mode!=='ground'||S.pending) return; S.hopApex=apex; S.pending={surface:S.surface,local:S.local,apex}; }
+  function hop(apex){ if(S.mode!=='ground'||S.pending) return; S.hopApex=apex; S.pending={surface:S.surface,local:S.local,apex,inPlace:true}; } // inPlace: a hop of joy lands where he IS at take-off, not where he was when it was queued
   function say(text,ms,important){
     if(!S.cfg.talk||!text) return;
     if(!important && (S.t-S.lastSay<14 || Math.random()>.4)) return;
@@ -3292,13 +3351,17 @@ window.Wordy = (function(){
       return false;
     }
     // the surface itself moving (scroll, mobile address bar, resize) must not shake the body: move the inertia frame with it
+    // a big jump of the surface (window resized, phone rotated, layout switched) would make him teleport: hide the jump and fade him back in
+    if(S.sfName===S.surface&&S.sfTop!=null&&S.tpFade==null&&(Math.abs(sf.left-S.sfLeft)>140||Math.abs(sf.top-S.sfTop)>160)){ S.tpFade=S.t-.16; S.local=clamp(S.local,30,Math.max(30,sf.width-30)); plantFeet(); }
     if(S.sfName===S.surface&&S.sfTop!=null&&S.bpx!=null){ S.bpx+=sf.left-S.sfLeft; S.bpy+=sf.top-S.sfTop; }
     S.sfName=S.surface; S.sfTop=sf.top; S.sfLeft=sf.left;
     S.x=sf.left+S.local; S.y=sf.top;
 
-    if(S.hops>0 && !S.pending && S.crouch===0){ S.hopDelay-=dt; if(S.hopDelay<=0){ S.hops--; S.pending={surface:S.surface,local:S.local,apex:S.hopApex}; } }
+    if(S.hops>0 && !S.pending && S.crouch===0){ S.hopDelay-=dt; if(S.hopDelay<=0){ S.hops--; S.pending={surface:S.surface,local:S.local,apex:S.hopApex,inPlace:true}; } }
 
-    let g=currentGoal(), gs=g.surface===S.surface?sf:surf(g.surface);
+    let g=currentGoal();
+    if(g.surface!=='home'&&document.documentElement.classList.contains('in-call')&&g.surface===(document.documentElement.dataset.cp||'call')) g={...g,surface:'home',anchor:false};
+    let gs=g.surface===S.surface?sf:surf(g.surface);
     if(!gs || !onScreen(g.surface,gs)){ g=HOME; gs=S.surface==='home'?sf:surf('home'); }
     let target, jump=null;
     if(g.surface===S.surface) target=goalLocal(sf,g);
@@ -3317,7 +3380,7 @@ window.Wordy = (function(){
     if(jump && !S.pending && S.crouch===0) S.pending=jump;
     if(S.pending && canMove && Math.abs(S.vx)<60 && S.crouch===0){
       if(RM){ const p=S.pending; S.pending=null; if(p.surface!==S.surface) teleport(p.surface,p.local); return true; }
-      S.crouch=1e-4; const ps=surf(S.pending.surface);
+      if(S.pending.inPlace){ S.pending.surface=S.surface; S.pending.local=S.local; } S.crouch=1e-4; const ps=surf(S.pending.surface);
       S.crouchDir=ps?Math.sign(ps.left+S.pending.local-S.x):0;
     }
     if(S.crouch>0){
@@ -3332,7 +3395,7 @@ window.Wordy = (function(){
     const looking=S.wander && g===S.wander && S.wander.look<1.8;
     if(S.atGoalT>1.1 && S.hops===0 && !S.pending && !looking && !(S.act&&(S.act.type==='tap'||S.act.lock||S.act.type==='fly')) && S.sitTarget===0 && !S.sitSeq){ S.sitSeq={t:0,side:Math.random()<.5?-1:1}; S.act=null; }
     if(!S.greeted && S.surface==='home' && S.atGoalT>.3){
-      S.greeted=true; snd('hi'); emote('happy',2.2); arm('wave',2); say('Привет! Я Ворди. Давай учить слова!',3200,true);
+      S.greeted=true; snd('hi'); emote('happy',2.2); arm('wave',2); if(!N.bubble.classList.contains('show')) say('Привет!',1800,true);
     }
     if(S.wander && g===S.wander){
       S.wander.look+=dt;
@@ -3401,12 +3464,12 @@ window.Wordy = (function(){
     S.ax=clamp((nvx-S.bvx)/dt,-5000,5000); S.ay=clamp((nvy-S.bvy)/dt,-5000,5000); S.bvx=nvx; S.bvy=nvy;
     // squash & stretch
     let sT=1;
-    if(S.crouch>0) sT=.74;
-    else if(S.sitSeq&&S.sitSeq.t>.32&&S.sitSeq.t<.6) sT=.84;
+    if(S.crouch>0) sT=.8;
+    else if(S.sitSeq&&S.sitSeq.t>.32&&S.sitSeq.t<.6) sT=.92; /* a light dip before sitting; deeper read as a pancake */
     else if(S.mode==='air') sT=1+clamp(-S.vy/2200,-.07,.13);
     else if(S.act&&S.act.type==='stretch'&&S.act.t>.25&&S.act.t<1.25) sT=1.1;
     else if(S.emotion==='sad') sT=.94;
-    S.sv+=(500*(sT-S.s)-15*S.sv)*dt; S.s=clamp(S.s+S.sv*dt,.6,1.35);
+    S.sv+=(500*(sT-S.s)-15*S.sv)*dt; S.s=clamp(S.s+S.sv*dt,.72,1.35); // floor: chained hops add landing + crouch squash; below ~.7 he turns into a pancake and his legs vanish
     // sitting: spring with a little overshoot = plop
     S.hv+=((S.sitTarget?125:135)*(S.sitTarget-S.h)-(S.sitTarget?11:14)*S.hv)*dt; S.h=clamp(S.h+S.hv*dt,-.15,1.12);
     if(S.sitSeq){
@@ -3439,6 +3502,7 @@ window.Wordy = (function(){
     if(S.crouch>0) lT=-S.crouchDir*6;
     if(S.shake>0){ S.shake-=dt; lT+=Math.sin(S.t*20)*7*Math.min(1,S.shake*2); }
     if(S.wig>0){ S.wig-=dt; lT+=Math.sin(S.t*12)*9*S.wig; S.jxv+=Math.sin(S.t*12)*30*S.wig*dt*60; }
+    if(S.armPose==='wave'&&S.t<S.armPoseUntil&&S.mode==='ground'&&!RM){ const fade=Math.min(1,(S.armPoseUntil-S.t)/.3); lT+=(3+Math.sin(S.t*12+.6)*2.4)*fade; } /* the whole body joins the wave: a lean towards the waving arm that sways with it */
     lT+=S.tilt+(S.fxLean||0)+(S.air&&S.air.fall?clamp(S.air.spin,-120,120):0);
     S.leanV+=(200*(lT-S.lean)-16*S.leanV)*dt; S.lean+=S.leanV*dt;
     // arms (noodle arms on springs)
@@ -3549,7 +3613,7 @@ window.Wordy = (function(){
       if(A.type==='sneeze'){ if(A.t<.75){ S.fxLean=-Math.sin(A.t/.75*Math.PI/2)*9; if(!A.fired){ A.fired=1; emote('surprised',.8); } }
         else { if(A.fired===1){ A.fired=2; S.leanV+=520; S.sv-=3; S.shake=.12; snd('hop'); say('Апчхи!',900,true); spawnDust(4,.6); } S.fxLean=mix(S.fxLean||0,0,.12); if(A.t>1.1&&A.fired===2){ A.fired=3; emote('happy',1); } } }
       if(A.type==='hiccup'){ const k=[.25,1.0,1.75].findIndex(x=>A.t>=x&&A.t<x+.05); if(k>=0&&A.fired!==k+1){ A.fired=k+1; S.sv-=2.4; emote('surprised',.35); snd('blip'); if(k===0) say('Ик!',700,true); } }
-      if(A.type==='spin'){ if(!A.fired){ A.fired=1; emote('joy',1.2); snd('giggle'); hop(30); } S.turn=Math.min(1,A.t/.8)*(A.dir||1); if(A.t>=.8&&A.fired===1){ A.fired=2; S.turn=0; arm('up',.5); hearts(2); } if(A.t>=.8) S.turn=0; }
+      if(A.type==='spin'){ if(!A.fired){ A.fired=1; emote('joy',1.2); snd('giggle'); hop(30); } { const q=Math.min(1,A.t/.8); S.turn=q*q*(3-2*q)*(A.dir||1); } /* ease in and out: he winds up, whirls, and settles */ if(A.t>=.8&&A.fired===1){ A.fired=2; S.turn=0; arm('up',.5); hearts(2); } if(A.t>=.8) S.turn=0; }
       if(A.type==='whistle'){ if(!A.fired){ A.fired=1; emote('happy',2.4); S.talkUntil=S.t+2.2; snd('hum'); } S.tilt=Math.sin(A.t*4)*5; }
       if(A.type==='fly'){ const el=A.el, t=A.t, fx=A.ox+Math.sin(t*1.3)*90*S.K+(t>4?(t-4)*260:0), fy=A.oy+Math.cos(t*2.1)*28*S.K-(t>4?(t-4)*220:0);
         if(el){ el.style.transform='translate('+(fx-11)+'px,'+(fy-9)+'px) scaleX('+(Math.cos(t*1.3)>0?1:-1)+')'; el.style.opacity=t<.3?t/.3:t>4.6?Math.max(0,(5-t)/.4):1; }
@@ -3636,11 +3700,11 @@ window.Wordy = (function(){
     let op=1; if(S.tpFade!=null){ const k=S.t-S.tpFade; if(S.tp&&k>=.16){ const q=S.tp; S.tp=null; teleportNow(q.surface,q.local); S.tpFade=S.t-.16; } op=k<.16?1-k/.16:Math.min(1,(k-.16)/.24); if(!S.tp&&k>=.4){ S.tpFade=null; op=1; } }
     N.root.style.opacity=ok?op:0;
     const h=clamp(S.h,0,1.12);
-    let hs=S.s<1?-24+(1-S.s)*50:-24-(S.s-1)*16; hs=Math.min(hs,-9);
+    let hs=S.s<1?-24+(1-S.s)*50:-24-(S.s-1)*16; hs=Math.min(hs,-13); // keep the legs visible even in the deepest squash
     const hipY=mix(hs-S.bob,4,h)+(h>1?(h-1)*20:0); S.hipY=hipY;
     const idleSway=S.mode==='ground'&&Math.abs(S.vx)<10&&!S.sleeping?Math.sin(S.t*1.7)*1.1*(1-h):0;
     const breath=1+Math.sin(S.t*(S.sleeping?1.3:2.2))*(S.sleeping?.025:.012);
-    const tp=(S.turn||0)*Math.PI*2, tc=Math.cos(tp), sy=S.s*breath, sx=clamp(1+(1-S.s)*.8,.86,1.3)*(S.turn?Math.max(.16,Math.abs(tc)):1);
+    const tp=(S.turn||0)*Math.PI*2, tc=Math.cos(tp), sy=S.s*breath, sx=clamp(1+(1-S.s)*.8,.86,1.3)*(S.turn?.9+.1*Math.abs(tc):1), lc=S.turn?tc:1; /* a ball looks round from every side: the turn is shown by the face and limbs, not by flattening the body */
     N.root.style.transform=`translate3d(${f(S.x-80*S.K)}px,${f(S.y-150*S.K)}px,0) scale(${S.K})`;
     const bx=S.jx+S.shift+idleSway;
     const lieUp=S.mode==='ground'?-15*smooth(15,80,Math.abs(S.lean)):0;
@@ -3651,8 +3715,8 @@ window.Wordy = (function(){
       const side=i?1:-1;
       const phi=Math.sin(S.swingT+(i?Math.PI:0))*.62*S.swingAmp;
       const dX=side*12+Math.max(0,phi)*side*2, dY=hipY+23*Math.cos(phi), dS=1+.42*Math.sin(phi);
-      const fx=mix(S.fr[i].x,dX,k), fy=mix(S.fr[i].y,dY,k), fs=mix(1,dS,k);
-      let hx=side*13*sx+bx*.5, hy=hipY, ex=fx, ey=fy-5, cx=fx+side*2, cy=fy-4.6;
+      const fx=mix(S.fr[i].x,dX,k), fs=mix(1,dS,k); let fy=mix(S.fr[i].y,dY,k); if(h>.02&&h<.98) fy=Math.max(fy,hipY+22*sy); /* half-way between sitting and standing the feet would tuck under the body: keep them below it so he never becomes a legless ball */
+      let hx=side*13*sx*lc+bx*.5, hy=hipY, ex=S.turn?fx*Math.abs(lc)+bx*.5*(1-Math.abs(lc)):fx, ey=fy-5, cx=ex+side*2*lc, cy=fy-4.6;
       /* lying down / tumbling: the legs turn with the body around the same pivot, so they stay attached and lie on the floor */
       if(Math.abs(S.lean)>6){ const px=bx, py=hipY+6+S.jy, rot=(x,y,deg)=>{ const r=deg*Math.PI/180, c=Math.cos(r), sn=Math.sin(r), dx=x-px, dy=y-py; return [px+dx*c-dy*sn, py+dx*sn+dy*c]; };
         const w=smooth(12,45,Math.abs(S.lean)); [hx,hy]=rot(hx,hy,S.lean); [ex,ey]=rot(ex,ey,S.lean*w); [cx,cy]=rot(cx,cy,S.lean*w); hy+=lieUp; ey+=lieUp; cy+=lieUp; foot.setAttribute('transform',`rotate(${f(S.lean*w)} ${f(cx)} ${f(cy)})`); }
@@ -3665,9 +3729,9 @@ window.Wordy = (function(){
     N.shadow.setAttribute('opacity',f(S.shadowO));
     // arms
     [[N.armL,N.handL,0],[N.armR,N.handR,1]].forEach(([a,hand,i])=>{
-      const side=i?1:-1, hd=S.hands[i], sx0=side*33, sy0=-40;
+      const side=i?1:-1, hd0=S.hands[i], hd=S.turn?{x:hd0.x*lc,y:hd0.y}:hd0, sx0=side*33*lc, sy0=-40;
       const dx=hd.x-sx0, dy=hd.y-sy0, d=Math.hypot(dx,dy)||1;
-      let px=-dy/d, py=dx/d; if(px*side<0){ px=-px; py=-py; }
+      let px=-dy/d, py=dx/d; if(px*side*(lc<0?-1:1)<0){ px=-px; py=-py; }
       const bend=5+Math.max(0,24-d)*.3;
       const cx=sx0+dx/2+px*bend, cy=sy0+dy/2+py*bend;
       a.setAttribute('d',`M${sx0} ${sy0}Q${f(cx)} ${f(cy)} ${f(hd.x)} ${f(hd.y)}`);
@@ -3680,7 +3744,7 @@ window.Wordy = (function(){
     });
     // face: whole face slides on the ball = head turn
     const fx=S.lookX*1.8, fy=S.lookY*1.1;
-    const fdn=S.faceDown||0; N.face.setAttribute('transform',`translate(${f(fx+Math.sin(tp)*26+fdn*(S.fdDir||1)*17)} ${f(fy+fdn*8)})`); N.face.setAttribute('opacity',S.turn&&tc<-.05?0:1);
+    const fdn=S.faceDown||0; N.face.setAttribute('transform',`translate(${f(fx+Math.sin(tp)*30+fdn*(S.fdDir||1)*17)} ${f(fy+fdn*8)})`+(S.turn?` scale(${f(Math.max(.25,tc))} 1)`:'')); N.face.setAttribute('opacity',S.turn&&tc<.12?0:1);
     const joy=S.emotion==='joy'||S.emotion==='love';
     [[N.eyeL,N.pupL,N.hlL,-1],[N.eyeR,N.pupR,N.hlR,1]].forEach(([eg,pu,hl,side])=>{
       const turn=Math.max(0,side*S.lookX)*.05;
@@ -3728,7 +3792,10 @@ window.Wordy = (function(){
 
   // ---------- loop ----------
   let last=0;
+  let frameN=0;
   function loop(now){
+    /* asleep = the user has been away a while and the motion is slow: draw every other frame to save battery */
+    if(S.sleeping&&!S.act&&(++frameN&1)){ requestAnimationFrame(loop); return; }
     const dt=Math.min(.033,(now-last)/1000)||.016; last=now;
     S.t+=dt; S.idle+=dt;
     let ok=true;
@@ -3738,6 +3805,9 @@ window.Wordy = (function(){
     requestAnimationFrame(loop);
   }
   addEventListener('resize',()=>{ S.K=(innerWidth<520?.78:1)*(S.zoom||1); },{passive:true});
+  /* the bubble never stays in the way: once it has been read for a moment, scrolling or tapping elsewhere hides it */
+  const hush=()=>{ if(S.t>S.bubbleUntil||S.t-S.lastSay<1.2) return; S.bubbleUntil=S.t; };
+  addEventListener('scroll',hush,{passive:true}); addEventListener('pointerdown',hush,{passive:true,capture:true});
   document.addEventListener('visibilitychange',()=>{ last=performance.now(); S.bpx=null; S.bvx=0; S.bvy=0; });
 
   addEventListener('pointermove',e=>{
@@ -3838,9 +3908,10 @@ window.Wordy = (function(){
 })();
 </script>
 
-<script>if(window.WORDY_LANG==="en") document.write('<script src="/js/wordy-en.js?v=fda84f295e"><\/script>');</script>
-<script src="/js/wordy-data.js?v=704ca8d3f0"></script>
-<script src="/js/wordy-core.js?v=6792c57059"></script>
+<script>window.WORDY_LIB="/js/wordy-library.js?v=7f7acab924";</script>
+<script>if(window.WORDY_LANG==="en") document.write('<script src="/js/wordy-en.js?v=f1598a6185"><\/script>');</script>
+<script src="/js/wordy-data.js?v=5fe82d6f7b"></script>
+<script src="/js/wordy-core.js?v=cb37fefad2"></script>
 
 
 </body></html>
